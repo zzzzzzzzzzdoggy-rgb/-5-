@@ -70,6 +70,12 @@ export const Navbar: React.FC<NavbarProps> = ({
           <a href="#shop" className="hover:text-white transition-colors text-emerald-400 font-medium">
             คอลเลกชันด้วง
           </a>
+          <a
+            href="#beetle-search"
+            className="hover:text-blue-300 transition-colors text-blue-400 font-medium flex items-center gap-1.5"
+          >
+            <span>ค้นคว้าข้อมูลสด (Google Search)</span>
+          </a>
           <a href="#faq" className="hover:text-white transition-colors">
             คำถามที่พบบ่อย
           </a>

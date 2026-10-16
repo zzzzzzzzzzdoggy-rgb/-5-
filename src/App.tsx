@@ -21,6 +21,7 @@ import { AdminModal } from './components/AdminModal';
 import { AdminPinModal } from './components/AdminPinModal';
 import { ShareModal } from './components/ShareModal';
 import { FAQSection } from './components/FAQSection';
+import { BeetleSearchSection } from './components/BeetleSearchSection';
 import { LuckyWheelSection } from './components/LuckyWheelSection';
 import { Footer } from './components/Footer';
 import { FloatingSpeedDial } from './components/FloatingSpeedDial';
@@ -365,6 +366,9 @@ export default function App() {
 
         </div>
       </section>
+
+      {/* Live Beetle Intelligence & Google Search Grounding Section */}
+      <BeetleSearchSection />
 
       {/* FAQ Section */}
       <FAQSection />
