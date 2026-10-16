@@ -175,6 +175,8 @@ export const CONTACT_INFO = {
   lineUrl: 'https://line.me/ti/p/42_8FMgHxD',
   facebookName: 'Wonder art',
   facebookUrl: 'https://www.facebook.com/share/1BtaGEdpLq/?mibextid=wwXIfr',
+  beetlePageName: 'Wonder Beetle',
+  beetlePageUrl: 'https://www.facebook.com/profile.php?id=61595574350805&mibextid=wwXIfr&mibextid=wwXIfr',
   instagramHandle: '@art_norway_',
   instagramUrl: 'https://www.instagram.com/art_norway_?stkn=MXMxbmV1c2pvcnoxNQ%3D%3D&utm_source=qr'
 };
