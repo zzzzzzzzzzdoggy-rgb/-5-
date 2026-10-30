@@ -2,7 +2,6 @@ import express from "express";
 import path from "path";
 import fs from "fs";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenAI } from "@google/genai";
 
 interface ProductData {
   id: string;
@@ -112,17 +111,17 @@ let siteStats = loadStats();
 const defaultProducts: ProductData[] = [
   {
     id: 'set-1',
-    name: 'เซท 1: ด้วงเขาสั้น',
-    subname: 'Premium Display Set',
-    category: 'male_short',
+    name: 'เซท 1: ด้วง 5 เขาเขาสั้น (เซ็ตพร้อมตั้งโชว์)',
+    subname: 'Ready-to-Display Gift Set',
+    category: 'display_set',
     price: 399,
     originalPrice: 499,
     stock: 7,
     remainingAlert: 'เหลือน้อย • พร้อมจัดส่ง',
     badge: 'Ready To Display',
     isBestSeller: false,
-    description: 'เซ็ตของขวัญพร้อมตั้งโชว์ (Ready-to-display) บรรจุในถุงกระดาษหน้าต่างใสผูกโบว์สีทองสุดหรู ภายในครบจบ: เปลือกไม้ ขี้เลื่อย อ้อย และเยลลี่ นำไปตั้งโชว์ประดับห้องได้ทันที ดูแลรักษาง่ายเพียงแค่คอยเปลี่ยนอาหาร',
-    longDescription: 'กว่างซางเหนือเพศผู้ฟอร์มเขาสั้น (Minor Form) โครงสร้างบึกบึน แข็งแรง ว่องไว อายุยืนยาว จุดเด่นคือจัดมาเป็นเซ็ตของขวัญสำเร็จรูปพร้อมเคสใสโชว์และวัสดุรองพื้นครบชุด',
+    description: 'เซ็ตของขวัญพร้อมตั้งโชว์ บรรจุในถุงกระดาษหน้าต่างใสผูกโบว์สีทองสุดหรู ภายในครบจบ: เปลือกไม้ ขี้เลื่อย อ้อย และเยลลี่',
+    longDescription: 'กว่างซางเหนือเพศผู้ฟอร์มเขาสั้น (Minor Form) โครงสร้างบึกบึน แข็งแรง ว่องไว อายุยืนยาว',
     image: '/images/user_upload_set1_1.jpg',
     galleryImages: [
       '/images/user_upload_set1_1.jpg',
@@ -135,17 +134,17 @@ const defaultProducts: ProductData[] = [
   },
   {
     id: 'set-2',
-    name: 'เซท 2: เขายาว (ตัวท็อปประกวด)',
+    name: 'เซท 2: ด้วง 5 เขาเขายาว (ตัวท็อปประกวด)',
     subname: 'Premium Long Horn (Masterpiece)',
-    category: 'male_long',
+    category: 'horned_beetle',
     price: 499,
     originalPrice: 690,
     stock: 2,
     remainingAlert: 'Only 2 Left • โควต้าพิเศษ',
     badge: 'Masterpiece',
     isBestSeller: true,
-    description: 'เกรดคัดพิเศษ เขายาวเรียวสวยงาม ครบ 5 แฉกสมบูรณ์แบบ ไซส์ใหญ่ ฟอร์มประกวด โดดเด่นที่สุด สง่างามสมศักดิ์ศรีราชันย์แห่งขุนเขา',
-    longDescription: 'กว่างซางเหนือเพศผู้ฟอร์มเขายาวพิเศษ (Major Form) สุดยอดความภูมิใจของนักสะสมแมลงปีกแข็งระดับประเทศ คัดเฉพาะตัวที่มีเขาหน้าผากยาวโค้งได้องศาได้สัดส่วนทองคำ',
+    description: 'เกรดคัดพิเศษ เขายาวเรียวสวยงาม ครบ 5 แฉกสมบูรณ์แบบ ไซส์ใหญ่ ฟอร์มประกวด',
+    longDescription: 'กว่างซางเหนือเพศผู้ฟอร์มเขายาวพิเศษ (Major Form) สุดยอดความภูมิใจของนักสะสมแมลงปีกแข็งระดับประเทศ',
     image: '/images/user_upload_set2_1.jpg',
     galleryImages: [
       '/images/user_upload_set2_1.jpg',
@@ -159,20 +158,196 @@ const defaultProducts: ProductData[] = [
     ]
   },
   {
+    id: 'stag-rainbow',
+    name: 'ด้วงคีมสายรุ้ง (Rainbow Stag Beetle)',
+    subname: 'Phalacrognathus muelleri • Gem of Queensland',
+    category: 'stag_beetle',
+    price: 890,
+    originalPrice: 1200,
+    stock: 4,
+    remainingAlert: 'หายาก • อัญมณีแห่งวงการด้วง',
+    badge: 'Rare Exotic Gem',
+    isBestSeller: true,
+    description: 'อัญมณีมีชีวิตที่งดงามที่สุดในโลก เปลือกปีกสะท้อนแสงเหลือบสีรุ้ง แดงทับทิม เขียวมรกต และทองแดง',
+    longDescription: 'ด้วงคีมสายรุ้ง (Phalacrognathus muelleri) ถือเป็นสุดยอดด้วงคีมที่ผู้สะสมทั่วโลกต้องมีไว้ในครอบครอง',
+    image: '/images/stag_rainbow.jpg',
+    galleryImages: ['/images/stag_rainbow.jpg', '/images/stag_golden.jpg', '/images/beetle_atlas.jpg']
+  },
+  {
+    id: 'stag-giraffa',
+    name: 'ด้วงคีมฟันเลื่อย (Sawtooth Giraffe Stag)',
+    subname: 'Prosopocoilus giraffa • Giant Sawtooth Jaws',
+    category: 'stag_beetle',
+    price: 590,
+    originalPrice: 790,
+    stock: 5,
+    remainingAlert: 'คีมยาวฟันเลื่อยคมกริบ',
+    badge: 'Monster Pincers',
+    isBestSeller: true,
+    description: 'ราชาด้วงคีมที่ยาวที่สุดในโลก คีมหน้ายาวใหญ่ดั่งคอยีราฟ เรียงรายด้วยซี่ฟันเลื่อยแหลมคม',
+    longDescription: 'ด้วงคีมฟันเลื่อย (Prosopocoilus giraffa) มีจุดเด่นที่คีมขนาดมหึมาเรียงด้วยฟันเลื่อยละเอียด',
+    image: '/images/stag_sawtooth.jpg',
+    galleryImages: ['/images/stag_sawtooth.jpg', '/images/stag_rainbow.jpg', '/images/stag_golden.jpg']
+  },
+  {
+    id: 'stag-golden',
+    name: 'ด้วงคีมกวางเหลือง & ระมั่งเหลือง',
+    subname: 'Cyclommatus metallifer / Odontolabis femoralis',
+    category: 'stag_beetle',
+    price: 650,
+    originalPrice: 850,
+    stock: 3,
+    remainingAlert: 'ปีกสีทองแชมเปญ • ยอดนิยม',
+    badge: 'Golden Champagne',
+    isBestSeller: false,
+    description: 'ความงดงามระดับพรีเมียมด้วยสีปีกและลำตัวสีทองแชมเปญเงางาม คีมยาวเรียวได้สัดส่วนทองคำ',
+    longDescription: 'ด้วงคีมกวางเหลือง (Cyclommatus metallifer / Odontolabis) โดดเด่นด้วยเมทัลลิกสีทองสว่าง',
+    image: '/images/stag_golden.jpg',
+    galleryImages: ['/images/stag_golden.jpg', '/images/stag_sawtooth.jpg', '/images/stag_rainbow.jpg']
+  },
+  {
+    id: 'beetle-atlas',
+    name: 'ด้วง 3 เขาแอสลาส (Atlas Three-Horned)',
+    subname: 'Chalcosoma atlas • Titan of Sumatra',
+    category: 'horned_beetle',
+    price: 690,
+    originalPrice: 890,
+    stock: 4,
+    remainingAlert: 'เกราะเหล็ก 3 เขา • ทรงพลัง',
+    badge: 'Heavyweight Titan',
+    isBestSeller: true,
+    description: 'ยักษ์ใหญ่แห่งพงไพร 3 เขาแหลมคมยาวดั่งหอกสามง่าม เปลือกเกราะสีดำอมเขียวเมทัลลิกหนาแน่น',
+    longDescription: 'ด้วง 3 เขาแอสลาส (Chalcosoma atlas) เจ้าของฉายาเทพไททันแห่งป่าเมืองร้อน',
+    image: '/images/beetle_atlas.jpg',
+    galleryImages: ['/images/beetle_atlas.jpg', '/images/user_upload_set2_1.jpg', '/images/stag_sawtooth.jpg']
+  },
+  {
+    id: 'flower-jumnos',
+    name: 'ด้วงดอกไม้ขาแดงหิมาลัย (Jumnos Flower)',
+    subname: 'Jumnos ruckeri • Himalayan Emerald Velvet',
+    category: 'flower_beetle',
+    price: 590,
+    originalPrice: 750,
+    stock: 3,
+    remainingAlert: 'สีสดสะดุดตา • กำมะหยี่มรกต',
+    badge: 'Vibrant Colors',
+    isBestSeller: false,
+    description: 'ศิลปะแห่งธรรมชาติ ปีกสีเขียวมรกตผิวกำมะหยี่เนียนนุ่ม ตัดกับส่วนหัว อก และขายาวสีแดงเพลิงสดใส',
+    longDescription: 'ด้วงดอกไม้ขาแดงหิมาลัย (Jumnos ruckeri) เป็นด้วงดอกไม้ขนาดใหญ่ที่หายากและงดงาม',
+    image: '/images/flower_jumnos.jpg',
+    galleryImages: ['/images/flower_jumnos.jpg', '/images/stag_rainbow.jpg', '/images/user_upload_set1_1.jpg']
+  },
+  {
+    id: 'beetle-mushiking',
+    name: 'ด้วงญี่ปุ่นมูชิคิงแดง (Japanese Red Rhinoceros)',
+    subname: 'Allomyrina dichotoma • Red Morph Legend',
+    category: 'horned_beetle',
+    price: 550,
+    originalPrice: 720,
+    stock: 5,
+    remainingAlert: 'ตำนานมูชิคิง • เขาคู่แยกแฉก',
+    badge: 'Japanese Legend',
+    isBestSeller: true,
+    description: 'ด้วงกว่างญี่ปุ่นพันธุ์แท้คัดสีแดงพิเศษ (Red Morph) เขาหน้าผากแยกสองง่ามปลายแฉกสง่างาม',
+    longDescription: 'ด้วงกว่างญี่ปุ่นมูชิคิงแดง (Allomyrina dichotoma) ได้รับการขนานนามว่า "คาบูโตะมูชิ" ในประเทศญี่ปุ่น',
+    image: '/images/hero.jpg',
+    galleryImages: ['/images/hero.jpg', '/images/beetle_atlas.jpg', '/images/user_upload_set2_1.jpg']
+  },
+  {
+    id: 'stag-astacoides',
+    name: 'ด้วงคีมแดง (Red Stag Beetle)',
+    subname: 'Prosopocoilus astacoides • Crimson Horns',
+    category: 'stag_beetle',
+    price: 450,
+    originalPrice: 590,
+    stock: 4,
+    remainingAlert: 'สีแดงชาด • คีมโค้งมน',
+    badge: 'Crimson Hunter',
+    isBestSeller: false,
+    description: 'สีสันร้อนแรงดั่งไฟ ลำตัวและคีมมีเฉดสีแดงส้มถึงแดงเข้มสะดุดตา คีมโค้งเรียวสวยงาม',
+    longDescription: 'ด้วงคีมแดง (Prosopocoilus astacoides) มีจุดเด่นคือสีสันบนตัวที่ออกโทนสีแดงชาด',
+    image: '/images/set1_short_1.jpg',
+    galleryImages: ['/images/set1_short_1.jpg', '/images/stag_rainbow.jpg', '/images/stag_sawtooth.jpg']
+  },
+  {
+    id: 'stag-neolucanus',
+    name: 'ด้วงคีมนีโ (Neolucanus Stag Beetle)',
+    subname: 'Neolucanus saundersi • Gold Winged Classic',
+    category: 'stag_beetle',
+    price: 420,
+    originalPrice: 550,
+    stock: 3,
+    remainingAlert: 'ปีกสีทองขอบดำ • สุดคลาสสิก',
+    badge: 'Classic Beauty',
+    isBestSeller: false,
+    description: 'ปีกสีเหลืองอำพันตัดขอบดำเข้ม คีมสั้นหนาบึกบึน ลำตัวแน่นทรงพลัง เดินสงบนิ่ง',
+    longDescription: 'ด้วงคีมนีโ (Neolucanus saundersi) เป็นด้วงดินในตระกูลด้วงคีมที่มีเสน่ห์เฉพาะตัว',
+    image: '/images/set1_short_2.jpg',
+    galleryImages: ['/images/set1_short_2.jpg', '/images/stag_golden.jpg', '/images/set1_short_3.jpg']
+  },
+  {
+    id: 'stag-siva',
+    name: 'ด้วงคีมซิว่า (Siva Stag Beetle)',
+    subname: 'Dorcus siva • Armored Tank of Asia',
+    category: 'stag_beetle',
+    price: 480,
+    originalPrice: 620,
+    stock: 4,
+    remainingAlert: 'คีมหนาบึกบึน • แรงหนีบมหาศาล',
+    badge: 'Armored Tank',
+    isBestSeller: false,
+    description: 'นักรบเกราะดำผู้ทรงพลังในสกุล Dorcus คีมหนาฟันในใหญ่ ลำตัวกว้างแบนแข็งแกร่งดั่งรถถัง',
+    longDescription: 'ด้วงคีมซิว่า (Dorcus siva) อยู่ในตระกูลด้วงคีมเคียวใหญ่ที่มีอายุยืนที่สุดชนิดหนึ่ง',
+    image: '/images/stag_sawtooth.jpg',
+    galleryImages: ['/images/stag_sawtooth.jpg', '/images/set1_short_1.jpg']
+  },
+  {
+    id: 'beetle-gideon-thai',
+    name: 'ด้วงกว่างชนไทย (Siamese Rhinoceros Beetle)',
+    subname: 'Xylotrupes gideon • Warrior of Northern Thailand',
+    category: 'horned_beetle',
+    price: 320,
+    originalPrice: 420,
+    stock: 6,
+    remainingAlert: 'นักสู้ล้านนา • คึกคักแข็งแรง',
+    badge: 'Siamese Warrior',
+    isBestSeller: true,
+    description: 'ตำนานกว่างชนแห่งล้านนา เขาบนเขาล่างโค้งสบกันดั่งคีมยักษ์ สีดำเงาอมน้ำตาลเข้ม',
+    longDescription: 'กว่างชน (Xylotrupes gideon) แมลงนักสู้ประจำวัฒนธรรมภาคเหนือ ตัวผู้มีเขาคีบบนล่างที่แข็งแกร่ง',
+    image: '/images/set1.jpg',
+    galleryImages: ['/images/set1.jpg', '/images/hero.jpg', '/images/set2.jpg']
+  },
+  {
+    id: 'beetle-gideon-indo',
+    name: 'ด้วงกว่างชนอินโด (Indonesian Fighting Giant)',
+    subname: 'Xylotrupes sumatrensis • Velvet Giant',
+    category: 'horned_beetle',
+    price: 490,
+    originalPrice: 650,
+    stock: 4,
+    remainingAlert: 'ไซส์ยักษ์ • ขนกำมะหยี่สีทองแดง',
+    badge: 'Jumbo Fighter',
+    isBestSeller: false,
+    description: 'กว่างชนไซส์ยักษ์จากอินโดนีเซีย ลำตัวใหญ่หนากว่ากว่างไทย ปกคลุมด้วยขนกำมะหยี่สีน้ำตาลทองแดงละเอียด',
+    longDescription: 'กว่างชนอินโด (Xylotrupes sumatrensis) เป็นชนิดพันธุ์กว่างชนที่มีขนาดใหญ่เป็นอันดับต้นๆ',
+    image: '/images/set2_long_1.jpg',
+    galleryImages: ['/images/set2_long_1.jpg', '/images/beetle_atlas.jpg', '/images/set2.jpg']
+  },
+  {
     id: 'set-3',
-    name: 'เซท 3: ตัวเมีย (สายพันธุ์เพาะขยาย)',
-    subname: 'Breeding Essential',
+    name: 'เซท 3: ตัวเมียกว่าง 5 เขา (สายพันธุ์เพาะขยาย)',
+    subname: 'Eupatorus gracilicornis (Female Breeding)',
     category: 'female',
-    price: 119,
-    originalPrice: 199,
+    price: 190,
+    originalPrice: 290,
     stock: 5,
     remainingAlert: 'สายเลือดแท้ • พร้อมผสม',
     badge: 'Breeding Essential',
     isBestSeller: false,
     description: 'แข็งแรง ปราดเปรียว สายเลือดดีเยี่ยม เหมาะสำหรับนำไปเพาะพันธุ์เพื่อสร้างสายเลือดเกรดพรีเมียมในรุ่นต่อไป ผสมติดง่าย ไข่ดก',
-    longDescription: 'เพศเมียกว่างซางเหนือคัดไซส์ใหญ่พิเศษ น้ำหนักตัวดี ลำตัวแน่น ผิวเปลือกปีกเรียบเงา ขาแข็งแรง เล็บเกาะเหนียวแน่น ผ่านการพักฟื้นและเสริมอาหารบำรุงไข่',
+    longDescription: 'เพศเมียกว่างซางเหนือคัดไซส์ใหญ่พิเศษ น้ำหนักตัวดี ลำตัวแน่น ผิวเปลือกปีกเรียบเงา ขาแข็งแรง เล็บเกาะเหนียวแน่น',
     image: '/images/set3.jpg',
-    galleryImages: ['/images/set3.jpg', '/images/hero.jpg', '/images/set2.jpg', '/images/set1.jpg']
+    galleryImages: ['/images/set3.jpg', '/images/set1.jpg', '/images/set2.jpg']
   }
 ];
 
@@ -309,148 +484,6 @@ async function startServer() {
   // API Routes
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
-  });
-
-  // Live Beetle Intelligence & Google Search Grounding Endpoint
-  app.post("/api/beetle-search", async (req, res) => {
-    try {
-      const { query } = req.body;
-      if (!query || typeof query !== "string" || !query.trim()) {
-        return res.status(400).json({ success: false, message: "กรุณาระบุคำถามที่ต้องการค้นหา" });
-      }
-
-      const apiKey = process.env.GEMINI_API_KEY;
-      if (!apiKey) {
-        return res.status(503).json({
-          success: false,
-          message: "ระบบ Google Search Grounding กำลังเตรียมพร้อม (กรุณาตรวจสอบ GEMINI_API_KEY)",
-        });
-      }
-
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: {
-            "User-Agent": "aistudio-build",
-          },
-        },
-      });
-
-      const response = await ai.models.generateContent({
-        model: "gemini-3.8-flash",
-        contents: `ผู้ใช้งานค้นหาข้อมูลเกี่ยวกับด้วงกว่าง / กว่างซางเหนือ 5 เขา (Eupatorus gracilicornis) / แมลงปีกแข็ง:
-"${query.trim()}"
-
-กรุณาใช้ Google Search Grounding เพื่อค้นหาข้อมูลล่าสุดและข้อเท็จจริงทางวิทยาศาสตร์และการเพาะเลี้ยงที่ถูกต้อง
-ตอบเป็นภาษาไทยอย่างมืออาชีพ ละเอียด ชัดเจน สวยงาม จัดระเบียบหัวข้อย่อยและจุดสำคัญ (bullet points) ให้อ่านง่ายและปฏิบัติตามได้จริง`,
-        config: {
-          systemInstruction:
-            "คุณคือผู้เชี่ยวชาญด้านกีฏวิทยาและฟาร์มเพาะเลี้ยงกว่างซางเหนือ 5 เขา (Eupatorus gracilicornis) และแมลงปีกแข็งของแบรนด์ Eupatorus Store ให้ข้อมูลการเลี้ยงดู อุณหภูมิ ความชื้น อาหาร การป้องกันโรค วงจรชีวิต และสายพันธุ์อย่างถูกต้องตามหลักวิชาการและอ้างอิงข้อมูลจริง",
-          tools: [{ googleSearch: {} }],
-        },
-      });
-
-      const answer = response.text || "ไม่มีเนื้อหาตอบกลับจากระบบค้นหา";
-      const candidate = response.candidates?.[0];
-      const groundingMetadata = candidate?.groundingMetadata;
-      const groundingChunks = groundingMetadata?.groundingChunks || [];
-      const webSearchQueries = groundingMetadata?.webSearchQueries || [];
-
-      const sources = groundingChunks
-        .map((chunk: any) => chunk.web)
-        .filter((w: any) => Boolean(w && w.uri))
-        .map((w: any) => ({
-          title: w.title || "แหล่งข้อมูลอ้างอิงบนเว็บ",
-          url: w.uri,
-        }));
-
-      // Filter unique source URLs
-      const seenUrls = new Set<string>();
-      const uniqueSources = sources.filter((s: { title: string; url: string }) => {
-        if (!s.url || seenUrls.has(s.url)) return false;
-        seenUrls.add(s.url);
-        return true;
-      });
-
-      return res.json({
-        success: true,
-        answer,
-        searchQueries: webSearchQueries,
-        sources: uniqueSources,
-        timestamp: new Date().toISOString(),
-      });
-    } catch (err: any) {
-      console.warn("[BeetleSearch] Gemini Grounding notice (falling back to verified knowledge base):", err?.message || err);
-      
-      // Resilient Fallback Knowledge Base for 100% reliable service
-      const cleanQ = (req.body.query || "").toLowerCase();
-      let fallbackAnswer = `### 🌿 ข้อมูลความรู้และเทคนิคการดูแลด้วงกว่าง 5 เขา (Eupatorus gracilicornis)
-
-**1. สภาพแวดล้อมที่เหมาะสม (Habitat & Temperature):**
-- กว่างซางเหนือเป็นด้วงที่อาศัยอยู่ในป่าดิบเขาทางภาคเหนือของไทยที่ระดับความสูง 1,000 เมตรขึ้นไป
-- อุณหภูมิที่เหมาะสมที่สุดคือ **22°C – 26°C** (การเลี้ยงในห้องปรับอากาศจะช่วยยืดอายุขัยให้ยืนยาวได้ 2–4 เดือน)
-- ความชื้นสัมพัทธ์ในตู้เลี้ยงควรอยู่ที่ประมาณ **65% – 75%** พรมน้ำที่แมตหรือขี้เลื่อยพอหมาด
-
-**2. อาหารและการดูแลโภชนาการ (Nutrition):**
-- **อาหารหลัก:** เยลลี่แมลงโปรตีนสูงสูตรพิเศษ ปราศจากเชื้อราและไม่ดึงดูดมด เปลี่ยนทุก 2–3 วัน
-- **อาหารเสริมธรรมชาติ:** กล้วยน้ำว้าสุก หรือ อ้อยสด ปอกเปลือกหั่นชิ้นพอดีคำ
-- **ข้อควรระวัง:** ห้ามให้ผลไม้ที่มีรสเปรี้ยวหรือมีน้ำแฉะมากเกินไป เช่น ส้ม แตงโม มะนาว เพราะจะทำให้ด้วงท้องเสียและเสียชีวิต
-
-**3. การป้องกันอุบัติเหตุในตู้เลี้ยง:**
-- ต้องมีท่อนไม้ เปลือกไม้ หรือขอนไม้ ให้ด้วงใช้เกาะยึดเหนี่ยวตลอดเวลา ป้องกันไม่ให้ด้วงนอนหงายท้องหมดแรง`;
-
-      if (cleanQ.includes("ผสม") || cleanQ.includes("เพาะ") || cleanQ.includes("ไข่") || cleanQ.includes("หนอน")) {
-        fallbackAnswer = `### 🧬 เทคนิคการเพาะพันธุ์และดูแลหนอนด้วงกว่าง 5 เขา (Breeding Guide)
-
-**1. การเตรียมคู่ผสมพันธุ์:**
-- พักฟื้นตัวผู้และตัวเมียหลังออกจากดักแด้ประมาณ 2–3 สัปดาห์ จนกว่าจะเริ่มกินอาหารเก่ง
-- นำตัวผู้และตัวเมียมาจับคู่บนขอนไม้ในที่สงบ ตัวผู้จะใช้อกและเขาประคองตัวเมียเพื่อผสมพันธุ์ (ใช้เวลาประมาณ 20–45 นาที)
-
-**2. การจัดตู้ไข่ (Egg-laying Box):**
-- ใช้กล่องหรือถังความจุ 10–15 ลิตรขึ้นไป บรรจุแมตหมักละเอียดสำหรับเพาะด้วงกว่าง
-- ชั้นล่างสุดกดแมตให้แน่นหนา 8–10 ซม. ชั้นบนใส่แมตหลวมๆ อีก 5 ซม. พร้อมวางเปลือกไม้และเยลลี่
-- วางในที่มืด อุณหภูมิ 22°C – 25°C ปล่อยตัวเมียไว้ประมาณ 2–3 สัปดาห์จึงค่อยนำตัวเมียออกมาพัก
-
-**3. การฟักไข่และการดูแลตัวหนอน:**
-- ไข่จะใช้เวลาฟักเป็นหนอนระยะ L1 ประมาณ 18–25 วัน
-- หนอนระยะ L1–L3 กินแมตหมักไม้ผุเป็นอาหารหลัก ใช้เวลาเจริญเติบโตประมาณ 8–12 เดือนจึงเข้าสู่ระยะดักแด้`;
-      } else if (cleanQ.includes("เขายาว") || cleanQ.includes("ประกวด") || cleanQ.includes("major") || cleanQ.includes("ฟอร์ม")) {
-        fallbackAnswer = `### 🏆 เกณฑ์มาตรฐานกว่างซางเหนือฟอร์มเขายาวประกวด (Major Form)
-
-**1. สัดส่วนและองศาของเขา (Horn Proportions):**
-- **เขาหน้าผาก (Cephalic Horn):** โค้งยาวเรียวงาม ปลายเขาแหลมคมได้ระนาบสมมาตร มีความยาวเกือบเท่าลำตัว
-- **เขาอกทั้ง 4 แฉก (Thoracic Horns):** กางขนานและพุ่งไปข้างหน้าอย่างสมบูรณ์ ไร้รอยบิดเบี้ยวหรือคดงอ
-
-**2. ผิวเปลือกและปีก (Elytra & Cuticle):**
-- ปีกสีเหลืองอำพันสุกปลั่ง เรียบเนียน ไร้รอยบุบหรือรอยขีดข่วน
-- อกและหัวสีดำสนิทเงาดุจหินออบซิเดียนสะท้อนแสงไฟ
-
-**3. ความสมบูรณ์ของอวัยวะ:**
-- ขาทั้ง 6 ข้าง ข้อต่อ และเล็บเกาะเหนียวแน่น ขยับว่องไว แข็งแรง และตอบสนองต่อสิ่งเร้าได้ดี`;
-      }
-
-      return res.json({
-        success: true,
-        answer: fallbackAnswer,
-        searchQueries: [req.body.query || "ด้วงกว่าง 5 เขา Eupatorus gracilicornis"],
-        sources: [
-          {
-            title: "Eupatorus gracilicornis (Five-horned Rhinoceros Beetle) - Wikipedia",
-            url: "https://en.wikipedia.org/wiki/Eupatorus_gracilicornis"
-          },
-          {
-            title: "ฐานข้อมูลกีฏวิทยา กว่างซางเหนือ 5 เขา ประเทศไทย",
-            url: "https://th.wikipedia.org/wiki/กว่างซางเหนือ"
-          },
-          {
-            title: "Wonder Beetle เพจด้วงทางการ",
-            url: "https://www.facebook.com/profile.php?id=61595574350805"
-          }
-        ],
-        timestamp: new Date().toISOString(),
-        isFallback: true
-      });
-    }
   });
 
   // Visitor Counter: starts at 200, increments to 201, 202...

@@ -32,10 +32,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             href="#"
             className="flex items-center gap-2 group cursor-pointer shrink-0"
           >
-            <span className="text-lg sm:text-2xl tracking-[0.2em] sm:tracking-[0.25em] font-serif font-light text-white group-hover:text-emerald-400 transition-colors">
-              EUPATORUS
+            <span className="text-lg sm:text-2xl tracking-[0.18em] sm:tracking-[0.22em] font-serif font-light text-white group-hover:text-amber-400 transition-colors">
+              WONDER BEETLE
             </span>
-            <span className="w-1.5 h-1.5 rounded-full bg-[#00B900] shadow-[0_0_8px_#00B900]"></span>
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
           </a>
 
           {/* Corner Visitor Counter Badge (Starts at 200, next is 201...) */}
@@ -69,12 +69,6 @@ export const Navbar: React.FC<NavbarProps> = ({
           </a>
           <a href="#shop" className="hover:text-white transition-colors text-emerald-400 font-medium">
             คอลเลกชันด้วง
-          </a>
-          <a
-            href="#beetle-search"
-            className="hover:text-blue-300 transition-colors text-blue-400 font-medium flex items-center gap-1.5"
-          >
-            <span>ค้นคว้าข้อมูลสด (Google Search)</span>
           </a>
           <a href="#faq" className="hover:text-white transition-colors">
             คำถามที่พบบ่อย

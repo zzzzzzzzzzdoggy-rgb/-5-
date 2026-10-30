@@ -234,12 +234,14 @@ export async function seedFirestoreIfEmpty(): Promise<Product[]> {
     }
 
     const prods = Array.from(existingMap.values());
-    const order = ['set-1', 'set-2', 'set-3'];
+    const order = INITIAL_PRODUCTS.map((p) => p.id);
     prods.sort((a, b) => {
       const idxA = order.indexOf(a.id);
       const idxB = order.indexOf(b.id);
       if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-      return a.name.localeCompare(b.name);
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      return a.name.localeCompare(b.name, 'th');
     });
     return prods;
   } catch (err) {

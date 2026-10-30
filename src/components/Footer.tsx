@@ -9,10 +9,10 @@ export const Footer: React.FC = () => {
         
         {/* Brand */}
         <h2 className="text-2xl font-serif text-white tracking-[0.25em] mb-2">
-          EUPATORUS.
+          WONDER BEETLE.
         </h2>
         <p className="text-zinc-500 text-xs tracking-widest uppercase mb-10">
-          Premium Five-Horned Rhinoceros Beetles & Exotic Specimens
+          Premier Exotic Beetles, Stag Beetles & Rare Living Jewels
         </p>
 
         {/* ช่องเพจด้วง Wonder Beetle (Official Facebook Page Card) */}
@@ -130,7 +130,7 @@ export const Footer: React.FC = () => {
         </div>
 
         <p className="text-zinc-600 text-xs font-light">
-          &copy; 2026 Eupatorus Premium Store. สงวนลิขสิทธิ์ทั้งหมด • จัดส่งตรงจากแหล่งเพาะพันธุ์มาตรฐาน
+          &copy; 2026 Wonder Beetle Store. สงวนลิขสิทธิ์ทั้งหมด • จัดส่งตรงจากแหล่งเพาะพันธุ์มาตรฐาน
         </p>
       </div>
     </footer>

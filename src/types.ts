@@ -1,6 +1,8 @@
 export interface ProductSpecs {
   scientificName: string;
   thaiName: string;
+  family?: string; // e.g. Lucanidae, Dynastinae, Cetoniinae
+  careLevel?: string;
   origin: string;
   size: string;
   hornCount: number;
@@ -10,11 +12,21 @@ export interface ProductSpecs {
   humidity: string;
 }
 
+export type BeetleCategory = 
+  | 'stag_beetle'      // ด้วงคีม (Stag Beetles)
+  | 'horned_beetle'    // ด้วงกว่าง & ด้วงเขา (Rhinoceros & Horned)
+  | 'flower_beetle'    // ด้วงดอกไม้ (Flower Beetles)
+  | 'display_set'      // เซ็ตพร้อมตู้โชว์
+  | 'male_short'       // legacy
+  | 'male_long'
+  | 'female'
+  | 'accessory';
+
 export interface Product {
   id: string;
   name: string;
   subname: string;
-  category: 'male_short' | 'male_long' | 'female' | 'accessory';
+  category: BeetleCategory;
   price: number;
   originalPrice: number;
   stock: number;

@@ -21,11 +21,10 @@ import { AdminModal } from './components/AdminModal';
 import { AdminPinModal } from './components/AdminPinModal';
 import { ShareModal } from './components/ShareModal';
 import { FAQSection } from './components/FAQSection';
-import { BeetleSearchSection } from './components/BeetleSearchSection';
 import { LuckyWheelSection } from './components/LuckyWheelSection';
 import { Footer } from './components/Footer';
 import { FloatingSpeedDial } from './components/FloatingSpeedDial';
-import { Sparkles, CheckCircle, AlertCircle, RefreshCw } from 'lucide-react';
+import { Sparkles, CheckCircle, AlertCircle, RefreshCw, Search, X, SlidersHorizontal } from 'lucide-react';
 
 export default function App() {
   const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
@@ -52,6 +51,10 @@ export default function App() {
   const [detailsProduct, setDetailsProduct] = useState<Product | null>(null);
   const [isFirebaseConnected, setIsFirebaseConnected] = useState(false);
   const [visitorCount, setVisitorCount] = useState<number>(200);
+
+  // Search and Category filtering
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
 
   // Toast state
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -314,35 +317,164 @@ export default function App() {
       <StorySection />
 
       {/* Shop Section: The Collection */}
-      <section id="shop" className="py-28 sm:py-36 relative bg-zinc-950/40 border-b border-zinc-900">
-        <div className="max-w-7xl mx-auto px-6">
+      <section id="shop" className="py-24 sm:py-32 relative bg-zinc-950/40 border-b border-zinc-900">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
           
           {/* Section Header */}
-          <div className="text-center mb-16 sm:mb-20">
-            <h2 className="text-4xl sm:text-5xl font-serif text-white mb-3">
-              The Collection
+          <div className="text-center mb-12 sm:mb-16">
+            <span className="text-amber-400 tracking-[0.25em] uppercase text-xs font-bold block mb-2">
+              EXOTIC BEETLES CATALOG • WONDER BEETLE
+            </span>
+            <h2 className="text-3xl sm:text-5xl font-serif text-white mb-3">
+              The Beetle Collection
             </h2>
-            <p className="text-[#00B900] tracking-[0.25em] uppercase text-xs font-bold flex items-center justify-center gap-2">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Reserve Your Specimen • คัดสรรสายเลือดแท้</span>
-              <Sparkles className="w-3.5 h-3.5" />
+            <p className="text-zinc-400 text-xs sm:text-sm font-light max-w-xl mx-auto">
+              คอลเลกชันด้วงมีชีวิตสายพันธุ์หายาก คัดเกรดสมบูรณ์ครบ 100% บรรจุส่งพิเศษพร้อมรับประกัน Live Arrival
             </p>
-            <div className="w-12 h-[2px] bg-emerald-500 mx-auto mt-4"></div>
+            <div className="w-16 h-[2px] bg-gradient-to-r from-transparent via-amber-500 to-transparent mx-auto mt-4"></div>
           </div>
 
-          {/* Product Cards Grid: Set 1, Set 2, Set 3 */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 sm:gap-10">
-            {products.map((product) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                onAddToCart={handleAddToCart}
-                onOpenGallery={(p) => setGalleryProduct(p)}
-                onOpenDetails={(p) => setDetailsProduct(p)}
-                onEditProduct={(p) => handleRequestAdmin(p.id)}
+          {/* Search & Category Filter Controls */}
+          <div className="max-w-4xl mx-auto mb-10 space-y-4">
+            {/* Search Input Bar */}
+            <div className="relative">
+              <Search className="w-4 h-4 text-zinc-500 absolute left-4 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="ค้นหาชื่อด้วง เช่น สายรุ้ง, ฟันเลื่อย, กวางเหลือง, แดง, แอสลาส, มูชิคิง, กว่างชน..."
+                className="w-full bg-zinc-900/80 border border-zinc-800 rounded-2xl pl-11 pr-10 py-3 text-xs sm:text-sm text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-amber-500/60 transition-colors shadow-inner"
               />
-            ))}
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-white rounded-full bg-zinc-800"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Category Filter Tabs */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-2 scrollbar-none text-xs">
+              {[
+                { id: 'all', label: 'ทั้งหมด', count: products.length },
+                {
+                  id: 'stag_beetle',
+                  label: 'ด้วงคีม (Stag)',
+                  count: products.filter((p) => p.category === 'stag_beetle').length,
+                },
+                {
+                  id: 'horned_beetle',
+                  label: 'ด้วงกว่าง & ด้วงเขา',
+                  count: products.filter(
+                    (p) =>
+                      p.category === 'horned_beetle' ||
+                      p.category === 'male_short' ||
+                      p.category === 'male_long' ||
+                      p.category === 'female'
+                  ).length,
+                },
+                {
+                  id: 'flower_beetle',
+                  label: 'ด้วงดอกไม้ (Flower)',
+                  count: products.filter((p) => p.category === 'flower_beetle').length,
+                },
+                {
+                  id: 'display_set',
+                  label: 'เซ็ตพร้อมตู้โชว์',
+                  count: products.filter((p) => p.category === 'display_set' || p.id === 'set-1').length,
+                },
+              ].map((tab) => {
+                const isActive = selectedCategory === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => setSelectedCategory(tab.id)}
+                    className={`px-4 py-2 rounded-xl font-medium whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
+                      isActive
+                        ? 'bg-amber-400 text-zinc-950 font-bold shadow-[0_0_15px_rgba(251,191,36,0.25)]'
+                        : 'bg-zinc-900/80 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-800/80'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span className={`text-[10px] px-1.5 py-0.2 rounded-md ${
+                      isActive ? 'bg-zinc-950/20 text-zinc-950 font-bold' : 'bg-zinc-800 text-zinc-400'
+                    }`}>
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
+
+          {/* Product Cards Grid */}
+          {(() => {
+            const filteredProducts = products.filter((p) => {
+              let matchesCategory = true;
+              if (selectedCategory === 'stag_beetle') {
+                matchesCategory = p.category === 'stag_beetle';
+              } else if (selectedCategory === 'horned_beetle') {
+                matchesCategory =
+                  p.category === 'horned_beetle' ||
+                  p.category === 'male_short' ||
+                  p.category === 'male_long' ||
+                  p.category === 'female';
+              } else if (selectedCategory === 'flower_beetle') {
+                matchesCategory = p.category === 'flower_beetle';
+              } else if (selectedCategory === 'display_set') {
+                matchesCategory = p.category === 'display_set' || p.id === 'set-1';
+              }
+
+              const query = searchQuery.trim().toLowerCase();
+              const matchesSearch =
+                !query ||
+                p.name.toLowerCase().includes(query) ||
+                p.subname.toLowerCase().includes(query) ||
+                p.description.toLowerCase().includes(query) ||
+                (p.specs?.scientificName && p.specs.scientificName.toLowerCase().includes(query)) ||
+                (p.specs?.thaiName && p.specs.thaiName.toLowerCase().includes(query)) ||
+                (p.specs?.family && p.specs.family.toLowerCase().includes(query));
+
+              return matchesCategory && matchesSearch;
+            });
+
+            if (filteredProducts.length === 0) {
+              return (
+                <div className="py-20 text-center bg-zinc-900/30 rounded-3xl border border-zinc-800/60 max-w-lg mx-auto">
+                  <p className="text-zinc-400 text-sm mb-4">
+                    ไม่พบสายพันธุ์ด้วงที่ตรงกับคำค้นหา &ldquo;{searchQuery}&rdquo;
+                  </p>
+                  <button
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSelectedCategory('all');
+                    }}
+                    className="px-5 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium rounded-xl transition-colors cursor-pointer"
+                  >
+                    ล้างตัวกรองและดูทั้งหมด
+                  </button>
+                </div>
+              );
+            }
+
+            return (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
+                {filteredProducts.map((product) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    onAddToCart={handleAddToCart}
+                    onOpenGallery={(p) => setGalleryProduct(p)}
+                    onOpenDetails={(p) => setDetailsProduct(p)}
+                    onEditProduct={(p) => handleRequestAdmin(p.id)}
+                  />
+                ))}
+              </div>
+            );
+          })()}
 
           {/* Live stock reassurance card */}
           <div className="mt-16 p-6 rounded-3xl bg-zinc-900/30 border border-zinc-800/80 max-w-2xl mx-auto text-center flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -352,7 +484,7 @@ export default function App() {
                 <span>ระบบตัดสต็อกเรียลไทม์ (Live Inventory Sync)</span>
               </h4>
               <p className="text-zinc-400 text-xs mt-0.5 font-light">
-                จำนวนที่แสดงเชื่อมต่อกับฐานข้อมูลคลังโดยตรง มั่นใจได้ตัวที่สั่งซื้อ 100%
+                จำนวนที่แสดงเชื่อมต่อกับฐานข้อมูลคลัง Wonder Beetle โดยตรง มั่นใจได้ตัวที่สั่งซื้อ 100%
               </p>
             </div>
             <button
@@ -366,9 +498,6 @@ export default function App() {
 
         </div>
       </section>
-
-      {/* Live Beetle Intelligence & Google Search Grounding Section */}
-      <BeetleSearchSection />
 
       {/* FAQ Section */}
       <FAQSection />
