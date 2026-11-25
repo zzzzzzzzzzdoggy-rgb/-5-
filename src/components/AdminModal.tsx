@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Product, Order } from '../types';
+import { Product, Order, ContactInfo } from '../types';
+import { CONTACT_INFO } from '../data/products';
 import { optimizeImage, formatFileSize } from '../utils/imageOptimizer';
 import {
   updateProductInFirestore,
@@ -34,6 +35,7 @@ import {
   Eye,
   Camera,
   Lock,
+  Link2,
 } from 'lucide-react';
 
 interface AdminModalProps {
@@ -43,6 +45,8 @@ interface AdminModalProps {
   onRefreshProducts: () => void;
   initialProductId?: string;
   visitorCount?: number;
+  contactInfo?: ContactInfo;
+  onSaveContactInfo?: (next: ContactInfo) => Promise<void> | void;
 }
 
 export const AdminModal: React.FC<AdminModalProps> = ({
@@ -52,8 +56,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   onRefreshProducts,
   initialProductId,
   visitorCount,
+  contactInfo = CONTACT_INFO,
+  onSaveContactInfo,
 }) => {
-  const [activeTab, setActiveTab] = useState<'media' | 'stock' | 'orders'>('media');
+  const [activeTab, setActiveTab] = useState<'media' | 'stock' | 'orders' | 'contact'>('media');
+  const [contactForm, setContactForm] = useState<ContactInfo>(contactInfo);
+  const [isSavingContact, setIsSavingContact] = useState(false);
   const [selectedProductId, setSelectedProductId] = useState<string>(
     initialProductId || (products.length > 0 ? products[0].id : 'set-1')
   );
@@ -143,6 +151,13 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       return initialStock;
     });
   }, [isOpen, initialProductId, products]);
+
+  // Keep contact form synchronized with latest prop when opening
+  useEffect(() => {
+    if (isOpen) {
+      setContactForm(contactInfo);
+    }
+  }, [isOpen, contactInfo]);
 
   // Load orders when modal opens or when switching to orders tab
   useEffect(() => {
@@ -782,6 +797,32 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     }
   };
 
+  const handleSaveContact = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingContact(true);
+    try {
+      const normalized: ContactInfo = {
+        ...contactForm,
+        phoneClean: contactForm.phone.replace(/\D/g, '') || contactForm.phoneClean,
+      };
+      if (onSaveContactInfo) {
+        await onSaveContactInfo(normalized);
+      } else {
+        await fetch('/api/contact', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(normalized),
+        });
+      }
+      showNotify('บันทึกช่องทางติดต่อ (TikTok, IG, Facebook, LINE) สำเร็จแล้ว!');
+    } catch (err) {
+      console.error('[Admin] Save contact error:', err);
+      showNotify('ไม่สามารถบันทึกช่องทางติดต่อได้', 'error');
+    } finally {
+      setIsSavingContact(false);
+    }
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -894,6 +935,18 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           >
             <Users className="w-4 h-4" />
             <span>รายการออเดอร์ ({orders.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('contact')}
+            className={`px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
+              activeTab === 'contact'
+                ? 'bg-white text-black shadow-lg'
+                : 'bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800'
+            }`}
+          >
+            <Link2 className="w-4 h-4" />
+            <span>ช่องทางติดต่อ & โซเชียล</span>
           </button>
         </div>
 
@@ -1683,6 +1736,183 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               ))
             )}
           </div>
+        )}
+
+        {/* ========================================================
+            TAB 4: CONTACT & SOCIAL NETWORK CHANNELS
+           ======================================================== */}
+        {activeTab === 'contact' && (
+          <form onSubmit={handleSaveContact} className="space-y-6">
+            <div className="p-4 rounded-2xl bg-zinc-900/80 border border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h4 className="text-white text-sm font-semibold">
+                  ตั้งค่าช่องทางติดต่อหลักหน้าแรก (TikTok / IG / Facebook / LINE)
+                </h4>
+                <p className="text-zinc-400 text-xs mt-0.5">
+                  อัปเดตลิงก์จริงของร้าน ระบบจะเชื่อมต่อทั้งแถบหน้าแรก ปุ่มลอย และท้ายเว็บให้อัตโนมัติ
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setContactForm(CONTACT_INFO)}
+                className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-medium transition-colors cursor-pointer shrink-0"
+              >
+                รีเซ็ตเป็นค่าเริ่มต้น
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* TikTok */}
+              <div className="p-4 rounded-2xl bg-zinc-900/60 border border-zinc-800 space-y-3">
+                <div className="text-xs font-bold text-cyan-300 uppercase tracking-wider">TikTok ช่องร้าน</div>
+                <div>
+                  <label className="block text-[11px] text-zinc-400 mb-1">ชื่อไอดี TikTok</label>
+                  <input
+                    type="text"
+                    value={contactForm.tiktokHandle}
+                    onChange={(e) => setContactForm({ ...contactForm, tiktokHandle: e.target.value })}
+                    placeholder="@wonder.beetle"
+                    className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-zinc-400 mb-1">ลิงก์ TikTok URL</label>
+                  <input
+                    type="url"
+                    value={contactForm.tiktokUrl}
+                    onChange={(e) => setContactForm({ ...contactForm, tiktokUrl: e.target.value })}
+                    placeholder="https://www.tiktok.com/@..."
+                    className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-cyan-400"
+                  />
+                </div>
+              </div>
+
+              {/* Instagram */}
+              <div className="p-4 rounded-2xl bg-zinc-900/60 border border-zinc-800 space-y-3">
+                <div className="text-xs font-bold text-pink-300 uppercase tracking-wider">Instagram</div>
+                <div>
+                  <label className="block text-[11px] text-zinc-400 mb-1">ชื่อบัญชี IG</label>
+                  <input
+                    type="text"
+                    value={contactForm.instagramHandle}
+                    onChange={(e) => setContactForm({ ...contactForm, instagramHandle: e.target.value })}
+                    className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-white focus:outline-none focus:border-pink-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-zinc-400 mb-1">ลิงก์ Instagram URL</label>
+                  <input
+                    type="url"
+                    value={contactForm.instagramUrl}
+                    onChange={(e) => setContactForm({ ...contactForm, instagramUrl: e.target.value })}
+                    className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-pink-400"
+                  />
+                </div>
+              </div>
+
+              {/* Facebook Official Page */}
+              <div className="p-4 rounded-2xl bg-zinc-900/60 border border-zinc-800 space-y-3">
+                <div className="text-xs font-bold text-blue-300 uppercase tracking-wider">Facebook เพจทางการ</div>
+                <div>
+                  <label className="block text-[11px] text-zinc-400 mb-1">ชื่อเพจ Facebook</label>
+                  <input
+                    type="text"
+                    value={contactForm.beetlePageName}
+                    onChange={(e) => setContactForm({ ...contactForm, beetlePageName: e.target.value })}
+                    className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-white focus:outline-none focus:border-blue-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-zinc-400 mb-1">ลิงก์เพจ Facebook URL</label>
+                  <input
+                    type="url"
+                    value={contactForm.beetlePageUrl}
+                    onChange={(e) => setContactForm({ ...contactForm, beetlePageUrl: e.target.value })}
+                    className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-blue-400"
+                  />
+                </div>
+              </div>
+
+              {/* Facebook Personal Profile */}
+              <div className="p-4 rounded-2xl bg-zinc-900/60 border border-zinc-800 space-y-3">
+                <div className="text-xs font-bold text-indigo-300 uppercase tracking-wider">Facebook ส่วนตัวเจ้าของร้าน</div>
+                <div>
+                  <label className="block text-[11px] text-zinc-400 mb-1">ชื่อบัญชี Facebook ส่วนตัว</label>
+                  <input
+                    type="text"
+                    value={contactForm.facebookName}
+                    onChange={(e) => setContactForm({ ...contactForm, facebookName: e.target.value })}
+                    className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-zinc-400 mb-1">ลิงก์ Facebook ส่วนตัว URL</label>
+                  <input
+                    type="url"
+                    value={contactForm.facebookUrl}
+                    onChange={(e) => setContactForm({ ...contactForm, facebookUrl: e.target.value })}
+                    className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-indigo-400"
+                  />
+                </div>
+              </div>
+
+              {/* LINE & Phone */}
+              <div className="p-4 rounded-2xl bg-zinc-900/60 border border-zinc-800 space-y-3">
+                <div className="text-xs font-bold text-emerald-400 uppercase tracking-wider">LINE แชทตรง</div>
+                <div>
+                  <label className="block text-[11px] text-zinc-400 mb-1">LINE ID</label>
+                  <input
+                    type="text"
+                    value={contactForm.lineId}
+                    onChange={(e) => setContactForm({ ...contactForm, lineId: e.target.value })}
+                    className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-white focus:outline-none focus:border-[#00B900]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-zinc-400 mb-1">ลิงก์แอด LINE URL</label>
+                  <input
+                    type="url"
+                    value={contactForm.lineUrl}
+                    onChange={(e) => setContactForm({ ...contactForm, lineUrl: e.target.value })}
+                    className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-[#00B900]"
+                  />
+                </div>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-zinc-900/60 border border-zinc-800 space-y-3">
+                <div className="text-xs font-bold text-amber-300 uppercase tracking-wider">เบอร์โทรศัพท์สายด่วน</div>
+                <div>
+                  <label className="block text-[11px] text-zinc-400 mb-1">เบอร์โทรสำหรับแสดงผล</label>
+                  <input
+                    type="text"
+                    value={contactForm.phone}
+                    onChange={(e) =>
+                      setContactForm({
+                        ...contactForm,
+                        phone: e.target.value,
+                        phoneClean: e.target.value.replace(/\D/g, '') || contactForm.phoneClean,
+                      })
+                    }
+                    className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+                <p className="text-[11px] text-zinc-500 pt-1">
+                  ระบบจะแปลงเป็นเบอร์กดโทรออกอัตโนมัติ: <span className="text-zinc-300 font-mono">{contactForm.phoneClean}</span>
+                </p>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="submit"
+                disabled={isSavingContact}
+                className="px-6 py-3 bg-[#00B900] hover:bg-[#009900] disabled:opacity-50 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-lg transition-colors cursor-pointer"
+              >
+                <Save className="w-4 h-4" />
+                <span>{isSavingContact ? 'กำลังบันทึก...' : 'บันทึกช่องทางติดต่อทั้งหมด'}</span>
+              </button>
+            </div>
+          </form>
         )}
 
       </div>

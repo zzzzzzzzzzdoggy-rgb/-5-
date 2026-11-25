@@ -1,18 +1,24 @@
 import React, { useState } from 'react';
-import { X, Copy, Check, QrCode, Share2, MessageCircle } from 'lucide-react';
+import { X, Copy, Check, Share2, MessageCircle, ExternalLink } from 'lucide-react';
 import { CONTACT_INFO } from '../data/products';
+import { ContactInfo } from '../types';
 
 interface ShareModalProps {
   isOpen: boolean;
   onClose: () => void;
+  contactInfo?: ContactInfo;
 }
 
-export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose }) => {
+export const ShareModal: React.FC<ShareModalProps> = ({
+  isOpen,
+  onClose,
+  contactInfo = CONTACT_INFO,
+}) => {
   const [copied, setCopied] = useState(false);
 
   if (!isOpen) return null;
 
-  const currentUrl = typeof window !== 'undefined' ? window.location.href : 'https://eupatorus.com';
+  const currentUrl = typeof window !== 'undefined' ? window.location.href : 'https://wonderbeetle.com';
   const shareQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(
     currentUrl
   )}&bgcolor=ffffff&color=000000&margin=1`;
@@ -26,8 +32,8 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose }) => {
   const handleNativeShare = () => {
     if (navigator.share) {
       navigator.share({
-        title: 'Eupatorus | ด้วงกว่าง 5 เขา (กว่างซางเหนือ) เกรดสะสมพรีเมียม',
-        text: 'ชมประวัติ สตอรี่ และสั่งซื้อด้วงกว่าง 5 เขา (กว่างซางเหนือ) พร้อมระบบตัดสต็อกเรียลไทม์',
+        title: 'Wonder Beetle | อาณาจักรด้วงสะสมระดับโลก',
+        text: 'ชมคอลเลกชันด้วงคีม ด้วงกว่างชน ด้วง 3 เขาแอสลาส ด้วงดอกไม้ และติดต่อร้าน Wonder Beetle ได้ทุกช่องทาง',
         url: currentUrl,
       });
     } else {
@@ -56,21 +62,52 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose }) => {
           <Share2 className="w-6 h-6" />
         </div>
 
-        <h3 className="text-xl font-serif text-white mb-1">แชร์เว็บให้ลูกค้าดู</h3>
+        <h3 className="text-xl font-serif text-white mb-1">แชร์ร้าน Wonder Beetle ให้ลูกค้า</h3>
         <p className="text-zinc-400 text-xs mb-6">
-          ส่งต่อหน้าพรีเซนต์ด้วงกว่าง 5 เขา ประวัติสายพันธุ์ และรายการสั่งซื้อให้ลูกค้า
+          สแกน QR หรือส่งต่อลิงก์เพื่อเปิดเว็บและติดต่อ TikTok, IG, Facebook และ LINE ของร้าน
         </p>
 
         {/* QR Code for Mobile Scanning */}
-        <div className="bg-white p-4 rounded-2xl shadow-xl inline-block mb-6">
+        <div className="bg-white p-4 rounded-2xl shadow-xl inline-block mb-5">
           <img
             src={shareQrUrl}
-            alt="Scan to open website"
-            className="w-44 h-44 object-contain mx-auto"
+            alt="Scan to open Wonder Beetle website"
+            className="w-40 h-40 object-contain mx-auto"
           />
           <span className="text-[10px] text-zinc-500 block mt-1 font-mono">
             สแกนเพื่อเปิดบนมือถือ
           </span>
+        </div>
+
+        {/* Connected Social Quick Links */}
+        <div className="grid grid-cols-3 gap-2 mb-4">
+          <a
+            href={contactInfo.tiktokUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="py-2 px-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-cyan-500/50 rounded-xl text-[11px] font-medium text-cyan-300 flex items-center justify-center gap-1 transition-colors"
+          >
+            <span>TikTok</span>
+            <ExternalLink className="w-3 h-3" />
+          </a>
+          <a
+            href={contactInfo.instagramUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="py-2 px-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-pink-500/50 rounded-xl text-[11px] font-medium text-pink-300 flex items-center justify-center gap-1 transition-colors"
+          >
+            <span>Instagram</span>
+            <ExternalLink className="w-3 h-3" />
+          </a>
+          <a
+            href={contactInfo.beetlePageUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="py-2 px-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-blue-500/50 rounded-xl text-[11px] font-medium text-blue-300 flex items-center justify-center gap-1 transition-colors"
+          >
+            <span>Facebook</span>
+            <ExternalLink className="w-3 h-3" />
+          </a>
         </div>
 
         {/* Copy Link Field */}

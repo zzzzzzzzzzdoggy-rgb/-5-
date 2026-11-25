@@ -1,4 +1,4 @@
-import { Product, Coupon } from '../types';
+import { Product, Coupon, ContactInfo } from '../types';
 
 export const INITIAL_PRODUCTS: Product[] = [
   {
@@ -598,7 +598,7 @@ export const STORY_CONTENT = {
   storyP3: 'ด้วงทุกตัวในร้าน Wonder Beetle ผ่านการอนุบาลด้วยสูตรโภชนาการเข้มข้น ไร้สารเคมี ตรวจสอบสุขภาพ ขา เล็บ และความสมบูรณ์ 100% พร้อมบริการบรรจุหีบห่อควบคุมอุณหภูมิ และรับประกัน Live Arrival รอดชีวิตสมบูรณ์แบบถึงมือคุณ'
 };
 
-export const CONTACT_INFO = {
+export const CONTACT_INFO: ContactInfo = {
   phone: '093-928-0599',
   phoneClean: '0939280599',
   lineId: 'Art0599',
@@ -607,6 +607,8 @@ export const CONTACT_INFO = {
   facebookUrl: 'https://www.facebook.com/share/1BtaGEdpLq/?mibextid=wwXIfr',
   beetlePageName: 'Wonder Beetle',
   beetlePageUrl: 'https://www.facebook.com/profile.php?id=61595574350805&mibextid=wwXIfr&mibextid=wwXIfr',
-  instagramHandle: '@art_norway_',
-  instagramUrl: 'https://www.instagram.com/art_norway_?stkn=MXMxbmV1c2pvcnoxNQ%3D%3D&utm_source=qr'
+  instagramHandle: '@wonder_beetle_',
+  instagramUrl: 'https://www.instagram.com/wonder_beetle_?dmpr=a25idzIwdWV5cTYx&utm_source=qr',
+  tiktokHandle: '@wonder.beetle',
+  tiktokUrl: 'https://www.tiktok.com/@wonder.beetle?_r=1&_t=ZS-9BhEZo5dezN'
 };

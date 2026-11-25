@@ -78,3 +78,18 @@ export interface Coupon {
   minSpend: number;
   description: string;
 }
+
+export interface ContactInfo {
+  phone: string;
+  phoneClean: string;
+  lineId: string;
+  lineUrl: string;
+  facebookName: string;
+  facebookUrl: string;
+  beetlePageName: string;
+  beetlePageUrl: string;
+  instagramHandle: string;
+  instagramUrl: string;
+  tiktokHandle: string;
+  tiktokUrl: string;
+}

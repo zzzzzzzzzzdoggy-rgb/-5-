@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { CartItem, Coupon } from '../types';
-import { X, Trash2, Plus, Minus, Tag, ArrowRight, ShieldCheck, Check } from 'lucide-react';
+import { CartItem, ContactInfo, Coupon } from '../types';
+import { X, Trash2, Plus, Minus, Tag, ArrowRight, ShieldCheck } from 'lucide-react';
 import { COUPONS, CONTACT_INFO } from '../data/products';
 
 interface CartDrawerProps {
@@ -12,6 +12,7 @@ interface CartDrawerProps {
   onProceedCheckout: () => void;
   appliedCoupon: Coupon | null;
   onApplyCoupon: (coupon: Coupon | null) => void;
+  contactInfo?: ContactInfo;
 }
 
 export const CartDrawer: React.FC<CartDrawerProps> = ({
@@ -23,6 +24,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   onProceedCheckout,
   appliedCoupon,
   onApplyCoupon,
+  contactInfo = CONTACT_INFO,
 }) => {
   const [couponInput, setCouponInput] = useState('');
   const [couponError, setCouponError] = useState('');
@@ -63,7 +65,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
   const checkoutToLineDirect = () => {
     if (cart.length === 0) return;
-    let message = `สวัสดีครับ สนใจสั่งซื้อด้วงกว่างซางเหนือจาก EUPATORUS:\n\n`;
+    let message = `สวัสดีครับ สนใจสั่งซื้อด้วงสะสมจากร้าน Wonder Beetle:\n\n`;
     cart.forEach((item, i) => {
       message += `${i + 1}. ${item.product.name} x ${item.quantity} ตัว = ฿${(item.product.price * item.quantity).toLocaleString()}\n`;
     });
@@ -75,7 +77,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     message += `\n\nรบกวนแจ้งเลขบัญชีโอนเงินและยืนยันสต็อกด้วยครับ`;
 
     const encoded = encodeURIComponent(message);
-    window.open(`${CONTACT_INFO.lineUrl}?text=${encoded}`, '_blank');
+    window.open(`${contactInfo.lineUrl}?text=${encoded}`, '_blank');
   };
 
   return (

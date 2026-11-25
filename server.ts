@@ -71,6 +71,59 @@ if (!fs.existsSync(UPLOADS_DIR)) {
 const STOCK_FILE = path.join(DATA_DIR, "stock.json");
 const ORDERS_FILE = path.join(DATA_DIR, "orders.json");
 const STATS_FILE = path.join(DATA_DIR, "stats.json");
+const CONTACT_FILE = path.join(DATA_DIR, "contact.json");
+
+interface ContactInfoData {
+  phone: string;
+  phoneClean: string;
+  lineId: string;
+  lineUrl: string;
+  facebookName: string;
+  facebookUrl: string;
+  beetlePageName: string;
+  beetlePageUrl: string;
+  instagramHandle: string;
+  instagramUrl: string;
+  tiktokHandle: string;
+  tiktokUrl: string;
+}
+
+const defaultContactInfo: ContactInfoData = {
+  phone: '093-928-0599',
+  phoneClean: '0939280599',
+  lineId: 'Art0599',
+  lineUrl: 'https://line.me/ti/p/42_8FMgHxD',
+  facebookName: 'Wonder art',
+  facebookUrl: 'https://www.facebook.com/share/1BtaGEdpLq/?mibextid=wwXIfr',
+  beetlePageName: 'Wonder Beetle',
+  beetlePageUrl: 'https://www.facebook.com/profile.php?id=61595574350805&mibextid=wwXIfr&mibextid=wwXIfr',
+  instagramHandle: '@wonder_beetle_',
+  instagramUrl: 'https://www.instagram.com/wonder_beetle_?dmpr=a25idzIwdWV5cTYx&utm_source=qr',
+  tiktokHandle: '@wonder.beetle',
+  tiktokUrl: 'https://www.tiktok.com/@wonder.beetle?_r=1&_t=ZS-9BhEZo5dezN'
+};
+
+function loadContact(): ContactInfoData {
+  try {
+    if (fs.existsSync(CONTACT_FILE)) {
+      const data = JSON.parse(fs.readFileSync(CONTACT_FILE, "utf-8"));
+      return { ...defaultContactInfo, ...data };
+    }
+  } catch (err) {
+    console.error("Error reading contact.json:", err);
+  }
+  return { ...defaultContactInfo };
+}
+
+function saveContact(contact: ContactInfoData) {
+  try {
+    fs.writeFileSync(CONTACT_FILE, JSON.stringify(contact, null, 2), "utf-8");
+  } catch (err) {
+    console.error("Error saving contact.json:", err);
+  }
+}
+
+let storeContactInfo = loadContact();
 
 interface StatsData {
   visitorCount: number;
@@ -495,6 +548,42 @@ async function startServer() {
     siteStats.visitorCount = Math.max(200, siteStats.visitorCount) + 1;
     saveStats(siteStats);
     res.json({ success: true, count: siteStats.visitorCount });
+  });
+
+  // Get & Update Store Contact / Social Media Channels
+  app.get("/api/contact", (_req, res) => {
+    res.json({ success: true, contact: storeContactInfo });
+  });
+
+  app.post("/api/contact", (req, res) => {
+    try {
+      const payload = req.body || {};
+      const sanitizeStr = (val: unknown, fallback: string, maxLen = 300) =>
+        typeof val === "string" ? val.trim().slice(0, maxLen) : fallback;
+
+      const phone = sanitizeStr(payload.phone, storeContactInfo.phone, 40);
+      const phoneClean = phone.replace(/[^0-9+]/g, "") || storeContactInfo.phoneClean;
+
+      storeContactInfo = {
+        phone,
+        phoneClean,
+        lineId: sanitizeStr(payload.lineId, storeContactInfo.lineId, 80),
+        lineUrl: sanitizeStr(payload.lineUrl, storeContactInfo.lineUrl, 500),
+        facebookName: sanitizeStr(payload.facebookName, storeContactInfo.facebookName, 120),
+        facebookUrl: sanitizeStr(payload.facebookUrl, storeContactInfo.facebookUrl, 500),
+        beetlePageName: sanitizeStr(payload.beetlePageName, storeContactInfo.beetlePageName, 120),
+        beetlePageUrl: sanitizeStr(payload.beetlePageUrl, storeContactInfo.beetlePageUrl, 500),
+        instagramHandle: sanitizeStr(payload.instagramHandle, storeContactInfo.instagramHandle, 120),
+        instagramUrl: sanitizeStr(payload.instagramUrl, storeContactInfo.instagramUrl, 500),
+        tiktokHandle: sanitizeStr(payload.tiktokHandle, storeContactInfo.tiktokHandle, 120),
+        tiktokUrl: sanitizeStr(payload.tiktokUrl, storeContactInfo.tiktokUrl, 500),
+      };
+
+      saveContact(storeContactInfo);
+      res.json({ success: true, contact: storeContactInfo });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || "บันทึกช่องทางติดต่อไม่สำเร็จ" });
+    }
   });
 
   // High-Speed Single Image Upload (Async non-blocking)

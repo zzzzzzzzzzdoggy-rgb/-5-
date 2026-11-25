@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { CartItem, Coupon, Order } from '../types';
+import { CartItem, ContactInfo, Coupon, Order } from '../types';
 import {
   X,
   QrCode,
@@ -28,6 +28,7 @@ interface CheckoutModalProps {
   cart: CartItem[];
   appliedCoupon: Coupon | null;
   onOrderSuccess: (order: Order) => void;
+  contactInfo?: ContactInfo;
 }
 
 export const CheckoutModal: React.FC<CheckoutModalProps> = ({
@@ -36,6 +37,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   cart,
   appliedCoupon,
   onOrderSuccess,
+  contactInfo = CONTACT_INFO,
 }) => {
   const [step, setStep] = useState<'info' | 'payment' | 'success'>('info');
   
@@ -834,7 +836,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             {/* Actions */}
             <div className="flex flex-col sm:flex-row gap-3">
               <a
-                href={CONTACT_INFO.lineUrl}
+                href={contactInfo.lineUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex-1 py-3.5 bg-[#00B900] hover:bg-[#009900] text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition-colors"

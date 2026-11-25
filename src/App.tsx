@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Product, CartItem, Coupon, Order } from './types';
-import { INITIAL_PRODUCTS } from './data/products';
+import { Product, CartItem, Coupon, Order, ContactInfo } from './types';
+import { INITIAL_PRODUCTS, CONTACT_INFO } from './data/products';
 import {
   testFirestoreConnection,
   seedFirestoreIfEmpty,
@@ -38,6 +38,14 @@ export default function App() {
   });
 
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
+  const [contactInfo, setContactInfo] = useState<ContactInfo>(() => {
+    try {
+      const saved = localStorage.getItem('wonder_beetle_contact_v2');
+      return saved ? { ...CONTACT_INFO, ...JSON.parse(saved) } : CONTACT_INFO;
+    } catch {
+      return CONTACT_INFO;
+    }
+  });
 
   // Modals state
   const [isCartOpen, setIsCartOpen] = useState(false);
@@ -204,6 +212,65 @@ export default function App() {
     return () => clearInterval(interval);
   }, [fetchServerProducts]);
 
+  // Hydrate official store contact & social channels from /api/contact
+  useEffect(() => {
+    let active = true;
+    fetch('/api/contact')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.success || !data.contact) return;
+        const merged: ContactInfo = { ...CONTACT_INFO, ...data.contact };
+        setContactInfo(merged);
+        try {
+          localStorage.setItem('wonder_beetle_contact_v2', JSON.stringify(merged));
+        } catch {
+          // ignore storage quota
+        }
+      })
+      .catch(() => {
+        // fallback cleanly to local state
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSaveContactInfo = useCallback(
+    async (next: ContactInfo) => {
+      const merged: ContactInfo = {
+        ...CONTACT_INFO,
+        ...next,
+        phoneClean: next.phone.replace(/\D/g, '') || next.phoneClean,
+      };
+      setContactInfo(merged);
+      try {
+        localStorage.setItem('wonder_beetle_contact_v2', JSON.stringify(merged));
+      } catch {
+        // ignore storage quota
+      }
+      const res = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(merged),
+      });
+      if (!res.ok) {
+        throw new Error('Failed to save contact settings');
+      }
+      const data = await res.json();
+      if (data?.success && data.contact) {
+        const persisted = { ...CONTACT_INFO, ...data.contact };
+        setContactInfo(persisted);
+        try {
+          localStorage.setItem('wonder_beetle_contact_v2', JSON.stringify(persisted));
+        } catch {
+          // ignore storage quota
+        }
+      }
+      showToast('อัปเดตช่องทางติดต่อเรียบร้อยแล้ว', 'success');
+    },
+    [showToast]
+  );
+
   // Cart Handlers
   const handleAddToCart = (product: Product) => {
     if (product.stock <= 0) {
@@ -303,11 +370,14 @@ export default function App() {
         visitorCount={visitorCount}
       />
 
-      {/* Hero Section (Cinematic Full-Screen 100% based on reference) */}
+      {/* Hero Section (Cinematic Full-Screen with Immediate Connected Contact Hub) */}
       <HeroSection
         products={products}
+        contactInfo={contactInfo}
         onScrollToShop={() => scrollToSection('shop')}
         onScrollToStory={() => scrollToSection('story')}
+        onOpenShare={() => setIsShareOpen(true)}
+        onNotify={(msg) => showToast(msg, 'success')}
       />
 
       {/* Trust Bar */}
@@ -506,10 +576,10 @@ export default function App() {
       <LuckyWheelSection />
 
       {/* Footer */}
-      <Footer />
+      <Footer contactInfo={contactInfo} />
 
-      {/* Floating Speed Dial (Phone, FB, IG, LINE) */}
-      <FloatingSpeedDial />
+      {/* Floating Speed Dial (Phone, TikTok, FB, IG, LINE) */}
+      <FloatingSpeedDial contactInfo={contactInfo} />
 
       {/* Modals */}
       <CartDrawer
@@ -521,6 +591,7 @@ export default function App() {
         onProceedCheckout={handleProceedCheckout}
         appliedCoupon={appliedCoupon}
         onApplyCoupon={(c) => setAppliedCoupon(c)}
+        contactInfo={contactInfo}
       />
 
       <CheckoutModal
@@ -529,6 +600,7 @@ export default function App() {
         cart={cart}
         appliedCoupon={appliedCoupon}
         onOrderSuccess={handleOrderSuccess}
+        contactInfo={contactInfo}
       />
 
       <GalleryModal
@@ -557,6 +629,8 @@ export default function App() {
         onRefreshProducts={fetchServerProducts}
         initialProductId={adminInitialProductId}
         visitorCount={visitorCount}
+        contactInfo={contactInfo}
+        onSaveContactInfo={handleSaveContactInfo}
       />
 
       {/* Admin Security PIN 9999 Protection Modal */}
@@ -572,6 +646,7 @@ export default function App() {
       <ShareModal
         isOpen={isShareOpen}
         onClose={() => setIsShareOpen(false)}
+        contactInfo={contactInfo}
       />
 
     </div>
