@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Product, Order, ContactInfo } from '../types';
 import { CONTACT_INFO } from '../data/products';
-import { optimizeImage, formatFileSize } from '../utils/imageOptimizer';
+import { optimizeImageForCloud, formatFileSize } from '../utils/imageOptimizer';
 import {
   updateProductInFirestore,
+  saveMediaToFirestore,
   subscribeToOrders,
   updateOrderStatusInFirestore,
   seedExistingOrdersToFirestore,
@@ -11,6 +12,8 @@ import {
   deleteOrderFromFirestore,
   clearAllOrdersFromFirestore,
 } from '../lib/firebase';
+import { cacheMediaDataUrl } from '../lib/mediaCache';
+import { SmartImage } from './SmartImage';
 import {
   X,
   RefreshCw,
@@ -26,16 +29,14 @@ import {
   Plus,
   ArrowLeft,
   ArrowRight,
-  Sparkles,
-  Check,
   AlertCircle,
-  ExternalLink,
-  Layers,
   ZoomIn,
   Eye,
   Camera,
   Lock,
   Link2,
+  Cloud,
+  Search,
 } from 'lucide-react';
 
 interface AdminModalProps {
@@ -75,10 +76,13 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
   const [newImageUrl, setNewImageUrl] = useState('');
   const [newInBoxItem, setNewInBoxItem] = useState('');
+  const [productSearch, setProductSearch] = useState('');
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number; stage: string } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<'idle' | 'uploading' | 'saving' | 'saved' | 'error'>('idle');
+  const [lastSavedTime, setLastSavedTime] = useState<string | null>(null);
   const [notification, setNotification] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
 
   // Preview zoomed image
@@ -93,6 +97,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const coverFileInputRef = useRef<HTMLInputElement>(null);
+  const replaceFileInputRef = useRef<HTMLInputElement>(null);
+  const replaceIndexRef = useRef<number | null>(null);
 
   const prevIsOpenRef = useRef(false);
   const lastInitialProductIdRef = useRef<string | undefined>(undefined);
@@ -236,9 +242,150 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     }
   };
 
-  // --- Professional High-Speed Image Management Handlers ---
+  // --- Professional Permanent Cloud + Server Media Pipeline ---
 
-  // Direct Cover Image Upload Handler (Ultra-Fast GPU Optimization with Instant Preview)
+  const createMediaId = () =>
+    `img-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+  const uploadSingleImageToCloudAndServer = async (
+    file: File,
+    productId: string,
+    tag: string
+  ) => {
+    const opt = await optimizeImageForCloud(file);
+    if (!/^data:image\/(jpeg|jpg|png|webp|gif);base64,/.test(opt.base64) || opt.base64.length > 900_000) {
+      throw new Error(`ไฟล์ "${file.name}" ไม่รองรับหรือมีขนาดใหญ่เกินกำหนด`);
+    }
+
+    const mediaId = createMediaId();
+    let cloudSaved = false;
+    let serverUrl: string | null = null;
+
+    // 1. Save permanently to Cloud Firestore (/media/{mediaId})
+    try {
+      await saveMediaToFirestore({
+        id: mediaId,
+        dataUrl: opt.base64,
+        mimeType: opt.mimeType || 'image/jpeg',
+        width: Math.min(10000, Math.max(0, Math.round(opt.width || 0))),
+        height: Math.min(10000, Math.max(0, Math.round(opt.height || 0))),
+        size: Math.min(900_000, Math.max(1, opt.base64.length)),
+        productId,
+        createdAt: new Date().toISOString(),
+      });
+      cloudSaved = true;
+    } catch (cloudErr) {
+      console.warn('[MediaUpload] Cloud Firestore /media write warning:', cloudErr);
+    }
+
+    // 2. Also upload to Server /public/uploads/{mediaId}.{ext}?mid={mediaId}
+    try {
+      const res = await fetch('/api/upload-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          image: opt.base64,
+          name: `${productId}-${tag}`,
+          mediaId,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.url) {
+          serverUrl = data.url;
+        }
+      }
+    } catch (uploadErr) {
+      console.warn('[MediaUpload] Server endpoint warning:', uploadErr);
+    }
+
+    if (!cloudSaved && !serverUrl) {
+      throw new Error('ไม่สามารถบันทึกรูปภาพไปยัง Cloud Firestore หรือ Server ได้');
+    }
+
+    const finalUrl = serverUrl || `media://${mediaId}`;
+    cacheMediaDataUrl(finalUrl, opt.base64);
+    cacheMediaDataUrl(mediaId, opt.base64);
+
+    if (opt.previewUrl) {
+      try {
+        URL.revokeObjectURL(opt.previewUrl);
+      } catch {
+        // ignore
+      }
+    }
+
+    return { url: finalUrl, mediaId, opt, cloudSaved, serverSaved: Boolean(serverUrl) };
+  };
+
+  // Helper to persist product changes immediately to Firestore & Server
+  const persistProductChangesImmediately = async (productToSave: Product, successMsg?: string) => {
+    setSyncStatus('saving');
+    const cleanGallery = (productToSave.galleryImages || []).filter(
+      (u) => typeof u === 'string' && u.length > 0 && !u.startsWith('blob:')
+    );
+    const cleanImage =
+      productToSave.image && !productToSave.image.startsWith('blob:')
+        ? productToSave.image
+        : cleanGallery[0] || '/images/hero.jpg';
+
+    const normalizedProduct: Product = {
+      ...productToSave,
+      image: cleanImage,
+      galleryImages: cleanGallery,
+      updatedAt: new Date().toISOString(),
+    };
+
+    let firestoreSaved = false;
+    let serverSaved = false;
+    let savedProduct = normalizedProduct;
+
+    try {
+      savedProduct = await updateProductInFirestore(normalizedProduct);
+      firestoreSaved = true;
+    } catch (fErr) {
+      console.warn('[Firebase] Immediate photo sync Firestore warning:', fErr);
+    }
+
+    try {
+      const res = await fetch('/api/products/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(normalizedProduct),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success) {
+          serverSaved = true;
+          if (data.product) {
+            savedProduct = data.product;
+          }
+        }
+      }
+    } catch (sErr) {
+      console.warn('[Server] Immediate photo sync server warning:', sErr);
+    }
+
+    if (!firestoreSaved && !serverSaved) {
+      setSyncStatus('error');
+      throw new Error('ไม่สามารถบันทึกข้อมูลสินค้าลง Cloud Firestore หรือ Server ได้ กรุณาลองใหม่อีกครั้ง');
+    }
+
+    setEditingProduct(savedProduct);
+    setSyncStatus('saved');
+    setLastSavedTime(
+      new Date().toLocaleTimeString('th-TH', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
+    );
+    onRefreshProducts();
+    if (successMsg) showNotify(successMsg);
+    return savedProduct;
+  };
+
+  // Direct Cover Image Upload Handler (Cloud Permanent Storage + Instant Preview)
   const handleCoverUpload = async (file: File | null) => {
     const currentProduct = editingProduct || products.find((p) => p.id === selectedProductId) || products[0];
     if (!file || !currentProduct) {
@@ -246,12 +393,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       return;
     }
 
-    // 0ms instant optimistic preview
     const instantUrl = URL.createObjectURL(file);
-    const existingGallery = currentProduct.galleryImages || [];
-    const optimisticGallery = existingGallery.includes(instantUrl)
-      ? existingGallery
-      : [instantUrl, ...existingGallery];
+    const existingGallery = (currentProduct.galleryImages || []).filter((u) => !u.startsWith('blob:'));
+    const optimisticGallery = [instantUrl, ...existingGallery];
 
     setEditingProduct({
       ...currentProduct,
@@ -260,67 +404,103 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     });
 
     setIsUploading(true);
-    setUploadProgress({ current: 1, total: 1, stage: '⚡ กำลังประมวลผลรูปหน้าปกแบบความเร็วสูง...' });
+    setSyncStatus('uploading');
+    setUploadProgress({ current: 1, total: 1, stage: 'กำลังย่อขนาดความคมชัดสูง & เตรียมบันทึกลงคลาวด์...' });
 
     try {
       const startTime = performance.now();
-      // 1. Optimize cover image (Ultra-fast GPU/ObjectURL, ~40-80ms)
-      const opt = await optimizeImage(file, {
-        maxWidth: 1400,
-        maxHeight: 1400,
-        quality: 0.83,
-        mimeType: file.type === 'image/png' ? 'image/png' : 'image/jpeg',
-      });
+      const uploaded = await uploadSingleImageToCloudAndServer(file, currentProduct.id, 'cover');
 
-      setUploadProgress({ current: 1, total: 1, stage: '⚡ กำลังจัดเก็บรูปหน้าปกลงระบบคลาวด์...' });
+      setUploadProgress({ current: 1, total: 1, stage: 'กำลังบันทึกข้อมูลสินค้าถาวรลง Cloud Firestore & Server...' });
 
-      let savedUrl = opt.base64;
-      try {
-        const res = await fetch('/api/upload-image', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            image: opt.base64,
-            name: `${currentProduct.id}-cover`,
-          }),
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          if (data.success && data.url) savedUrl = data.url;
-        }
-      } catch (uploadErr) {
-        console.warn('[CoverUpload] Server endpoint warning, using optimized data:', uploadErr);
-        savedUrl = opt.base64;
-      }
-
-      // Add to gallery if not exists (replacing instantUrl if present)
-      const cleanedGallery = optimisticGallery.filter((u) => u !== instantUrl);
-      const updatedGallery = cleanedGallery.includes(savedUrl)
-        ? cleanedGallery
-        : [savedUrl, ...cleanedGallery];
+      const cleanedGallery = existingGallery.filter((u) => u !== uploaded.url);
+      const updatedGallery = [uploaded.url, ...cleanedGallery];
 
       const updatedProduct: Product = {
         ...currentProduct,
-        image: savedUrl,
+        image: uploaded.url,
         galleryImages: updatedGallery,
+        updatedAt: new Date().toISOString(),
       };
 
-      setEditingProduct(updatedProduct);
       const totalTimeMs = Math.round(performance.now() - startTime);
-      showNotify(`⚡ เปลี่ยนรูปหน้าปกหลักสำเร็จใน ${totalTimeMs}ms (${formatFileSize(opt.optimizedSize)})`);
-      await persistProductChangesImmediately(updatedProduct);
+      await persistProductChangesImmediately(
+        updatedProduct,
+        `เปลี่ยนและบันทึกรูปหน้าปกถาวรลง Cloud & Server สำเร็จใน ${totalTimeMs}ms (${formatFileSize(uploaded.opt.optimizedSize)})`
+      );
     } catch (err: any) {
       console.error('[CoverUpload] Error:', err);
+      setSyncStatus('error');
+      setEditingProduct(currentProduct);
       showNotify(err?.message || 'เกิดข้อผิดพลาดในการอัปโหลดรูปหน้าปก', 'error');
     } finally {
+      try {
+        URL.revokeObjectURL(instantUrl);
+      } catch {
+        // ignore
+      }
       setIsUploading(false);
       setUploadProgress(null);
       if (coverFileInputRef.current) coverFileInputRef.current.value = '';
     }
   };
 
-  // Professional gallery image upload handler with parallel GPU optimization, batch upload & cloud sync
+  // Replace an individual gallery photo in-place and persist immediately
+  const handleReplaceImage = async (indexToReplace: number, file: File | null) => {
+    const currentProduct = editingProduct || products.find((p) => p.id === selectedProductId) || products[0];
+    if (!file || !currentProduct) return;
+
+    const currentGallery = [...(currentProduct.galleryImages || [])];
+    if (indexToReplace < 0 || indexToReplace >= currentGallery.length) return;
+
+    const oldUrl = currentGallery[indexToReplace];
+    const instantUrl = URL.createObjectURL(file);
+    const optimisticGallery = currentGallery.map((u, idx) => (idx === indexToReplace ? instantUrl : u));
+    const wasCover = currentProduct.image === oldUrl;
+
+    setEditingProduct({
+      ...currentProduct,
+      image: wasCover ? instantUrl : currentProduct.image,
+      galleryImages: optimisticGallery,
+    });
+
+    setIsUploading(true);
+    setSyncStatus('uploading');
+    setUploadProgress({ current: 1, total: 1, stage: `กำลังเปลี่ยนรูปภาพลำดับที่ #${indexToReplace + 1} และบันทึกถาวร...` });
+
+    try {
+      const uploaded = await uploadSingleImageToCloudAndServer(file, currentProduct.id, `slot-${indexToReplace + 1}`);
+      const nextGallery = currentGallery.map((u, idx) => (idx === indexToReplace ? uploaded.url : u));
+      const nextProduct: Product = {
+        ...currentProduct,
+        image: wasCover ? uploaded.url : currentProduct.image,
+        galleryImages: nextGallery,
+        updatedAt: new Date().toISOString(),
+      };
+
+      await persistProductChangesImmediately(
+        nextProduct,
+        `เปลี่ยนรูป #${indexToReplace + 1} และบันทึกลง Cloud Firestore ถาวรเรียบร้อยแล้ว`
+      );
+    } catch (err: any) {
+      console.error('[ReplaceImage] Error:', err);
+      setSyncStatus('error');
+      setEditingProduct(currentProduct);
+      showNotify(err?.message || 'ไม่สามารถเปลี่ยนรูปภาพได้', 'error');
+    } finally {
+      try {
+        URL.revokeObjectURL(instantUrl);
+      } catch {
+        // ignore
+      }
+      replaceIndexRef.current = null;
+      setIsUploading(false);
+      setUploadProgress(null);
+      if (replaceFileInputRef.current) replaceFileInputRef.current.value = '';
+    }
+  };
+
+  // Professional gallery multi-image upload handler with Cloud Firestore + Server batch persistence
   const handleFileUpload = async (files: FileList | null) => {
     const currentProduct = editingProduct || products.find((p) => p.id === selectedProductId) || products[0];
     if (!files || files.length === 0 || !currentProduct) {
@@ -331,203 +511,176 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     const fileList = Array.from(files);
     const totalFiles = fileList.length;
 
-    // 0ms instant optimistic preview for all files
     const instantUrls = fileList.map((f) => URL.createObjectURL(f));
-    const initialExistingGallery = currentProduct.galleryImages || [];
+    const initialExistingGallery = (currentProduct.galleryImages || []).filter((u) => !u.startsWith('blob:'));
     setEditingProduct({
       ...currentProduct,
       galleryImages: [...initialExistingGallery, ...instantUrls],
     });
 
     setIsUploading(true);
-    setUploadProgress({ current: 0, total: totalFiles, stage: `⚡ เริ่มประมวลผล ${totalFiles} รูปแบบความเร็วสูง (Parallel Engine)...` });
+    setSyncStatus('uploading');
+    setUploadProgress({
+      current: 0,
+      total: totalFiles,
+      stage: `กำลังย่อขนาด ${totalFiles} รูปให้คมชัดพร้อมบันทึกถาวร...`,
+    });
 
     const startTime = performance.now();
 
     try {
       let totalOriginalBytes = 0;
       let totalOptimizedBytes = 0;
-
-      // 1. Parallel Client-side GPU/Worker Optimization for ALL files concurrently
       let completedCount = 0;
-      const optimizedResults = await Promise.all(
+
+      // 1. Parallel cloud-safe compression
+      const preparedItems = await Promise.all(
         fileList.map(async (file, idx) => {
+          const opt = await optimizeImageForCloud(file);
+          if (!/^data:image\/(jpeg|jpg|png|webp|gif);base64,/.test(opt.base64) || opt.base64.length > 900_000) {
+            throw new Error(`ไฟล์ "${file.name}" ไม่รองรับหรือขนาดเกินขีดจำกัด`);
+          }
+          const mediaId = createMediaId();
+          completedCount++;
+          setUploadProgress({
+            current: completedCount,
+            total: totalFiles,
+            stage: `ปรับแต่งความคมชัดแล้ว ${completedCount}/${totalFiles} รูป (${file.name})...`,
+          });
+          return {
+            file,
+            opt,
+            mediaId,
+            tag: `${currentProduct.id}-img-${idx}`,
+          };
+        })
+      );
+
+      preparedItems.forEach((item) => {
+        totalOriginalBytes += item.opt.originalSize;
+        totalOptimizedBytes += item.opt.optimizedSize;
+        if (item.opt.previewUrl) {
           try {
-            const opt = await optimizeImage(file, {
-              maxWidth: 1400,
-              maxHeight: 1400,
-              quality: 0.83,
-              mimeType: file.type === 'image/png' ? 'image/png' : 'image/jpeg',
+            URL.revokeObjectURL(item.opt.previewUrl);
+          } catch {
+            // ignore
+          }
+        }
+      });
+
+      // 2. Parallel permanent write to Cloud Firestore /media AND Batch write to Server /api/upload-images
+      setUploadProgress({
+        current: totalFiles,
+        total: totalFiles,
+        stage: `กำลังบันทึกรูปภาพทั้ง ${totalFiles} รูปลง Cloud Firestore & Server ถาวร...`,
+      });
+
+      const cloudResultsPromise = Promise.all(
+        preparedItems.map(async (item) => {
+          try {
+            await saveMediaToFirestore({
+              id: item.mediaId,
+              dataUrl: item.opt.base64,
+              mimeType: item.opt.mimeType || 'image/jpeg',
+              width: Math.min(10000, Math.max(0, Math.round(item.opt.width || 0))),
+              height: Math.min(10000, Math.max(0, Math.round(item.opt.height || 0))),
+              size: Math.min(900_000, Math.max(1, item.opt.base64.length)),
+              productId: currentProduct.id,
+              createdAt: new Date().toISOString(),
             });
-            completedCount++;
-            setUploadProgress({
-              current: completedCount,
-              total: totalFiles,
-              stage: `⚡ ปรับแต่งความคมชัดเรียบร้อย ${completedCount}/${totalFiles} รูป (${file.name})...`,
-            });
-            return {
-              file,
-              opt,
-              base64: opt.base64,
-              originalSize: opt.originalSize,
-              optimizedSize: opt.optimizedSize,
-              success: true,
-            };
-          } catch (optErr) {
-            console.warn(`[Upload] Image ${file.name} optimization warning, fallback:`, optErr);
-            const rawBase64 = await new Promise<string>((resolve) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve(reader.result as string);
-              reader.onerror = () => resolve('');
-              reader.readAsDataURL(file);
-            });
-            completedCount++;
-            return {
-              file,
-              opt: null,
-              base64: rawBase64,
-              originalSize: file.size,
-              optimizedSize: file.size,
-              success: true,
-            };
+            return true;
+          } catch (err) {
+            console.warn('[Upload] Cloud /media write warning for', item.mediaId, err);
+            return false;
           }
         })
       );
 
-      // Sum up bytes
-      optimizedResults.forEach((r) => {
-        totalOriginalBytes += r.originalSize;
-        totalOptimizedBytes += r.optimizedSize;
-      });
-
-      // 2. High-speed upload via Batch endpoint (Single HTTP Roundtrip)
-      setUploadProgress({
-        current: totalFiles,
-        total: totalFiles,
-        stage: `⚡ กำลังส่งข้อมูลขึ้นเซิร์ฟเวอร์แบบ Batch ทั้งหมด ${totalFiles} รูป...`,
-      });
-
-      let uploadedUrls: string[] = [];
-      try {
-        const batchPayload = optimizedResults.map((r, idx) => ({
-          image: r.base64,
-          name: `${currentProduct.id}-img-${idx}`,
-        }));
-
-        const res = await fetch('/api/upload-images', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ images: batchPayload }),
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          if (data.success && Array.isArray(data.urls) && data.urls.length > 0) {
-            uploadedUrls = data.urls;
-          }
-        }
-      } catch (batchErr) {
-        console.warn('[Upload] Batch endpoint warning, falling back to parallel single upload:', batchErr);
-      }
-
-      // Fallback: Parallel single uploads if batch did not return all
-      if (uploadedUrls.length === 0) {
-        uploadedUrls = await Promise.all(
-          optimizedResults.map(async (r, idx) => {
-            try {
-              const res = await fetch('/api/upload-image', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  image: r.base64,
-                  name: `${currentProduct.id}-img-${idx}`,
-                }),
-              });
-              if (res.ok) {
-                const d = await res.json();
-                if (d.success && d.url) return d.url;
-              }
-            } catch (e) {
-              console.warn('[Upload] Single upload fallback warning:', e);
+      const serverBatchPromise = (async (): Promise<string[]> => {
+        try {
+          const res = await fetch('/api/upload-images', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              images: preparedItems.map((item) => ({
+                image: item.opt.base64,
+                name: item.tag,
+                mediaId: item.mediaId,
+              })),
+            }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.success && Array.isArray(data.urls) && data.urls.length === preparedItems.length) {
+              return data.urls;
             }
-            return r.base64;
-          })
-        );
-      }
+          }
+        } catch (batchErr) {
+          console.warn('[Upload] Batch server endpoint warning:', batchErr);
+        }
+        return [];
+      })();
 
-      // Clean valid URLs
-      const validUrls = uploadedUrls.filter(Boolean);
+      const [cloudSavedFlags, serverUrls] = await Promise.all([cloudResultsPromise, serverBatchPromise]);
 
-      // Filter out any temporary optimistic blob: URLs before persisting to database
-      const cleanedExistingGallery = (currentProduct.galleryImages || []).filter((u) => !u.startsWith('blob:'));
-      const updatedGallery = [...cleanedExistingGallery];
-      validUrls.forEach((url) => {
+      const finalUrls: string[] = [];
+      preparedItems.forEach((item, idx) => {
+        const srvUrl = serverUrls[idx];
+        const cloudOk = cloudSavedFlags[idx];
+        if (!srvUrl && !cloudOk) {
+          throw new Error(`ไม่สามารถบันทึกรูป "${item.file.name}" ได้ กรุณาลองใหม่`);
+        }
+        const resolved = srvUrl || `media://${item.mediaId}`;
+        cacheMediaDataUrl(resolved, item.opt.base64);
+        cacheMediaDataUrl(item.mediaId, item.opt.base64);
+        finalUrls.push(resolved);
+      });
+
+      const updatedGallery = [...initialExistingGallery];
+      finalUrls.forEach((url) => {
         if (url && !updatedGallery.includes(url) && !url.startsWith('blob:')) {
           updatedGallery.push(url);
         }
       });
 
-      // If no valid cover image exists or cover is a blob, set first uploaded as cover
-      const updatedCover = (currentProduct.image && !currentProduct.image.startsWith('blob:'))
-        ? currentProduct.image
-        : (validUrls[0] || currentProduct.image);
+      const updatedCover =
+        currentProduct.image && !currentProduct.image.startsWith('blob:')
+          ? currentProduct.image
+          : finalUrls[0] || currentProduct.image;
 
       const updatedProduct: Product = {
         ...currentProduct,
         image: updatedCover,
         galleryImages: updatedGallery,
+        updatedAt: new Date().toISOString(),
       };
-
-      setEditingProduct(updatedProduct);
 
       const totalTimeSec = ((performance.now() - startTime) / 1000).toFixed(1);
       const sizeSavings =
         totalOriginalBytes > totalOptimizedBytes
-          ? ` (ประหยัดพื้นที่จาก ${formatFileSize(totalOriginalBytes)} เหลือ ${formatFileSize(totalOptimizedBytes)})`
+          ? ` (บีบอัดจาก ${formatFileSize(totalOriginalBytes)} เหลือ ${formatFileSize(totalOptimizedBytes)})`
           : '';
 
-      showNotify(`⚡ อัปโหลดสำเร็จรวดเร็ว ${validUrls.length} รูปใน ${totalTimeSec} วินาที!${sizeSavings}`);
-
-      await persistProductChangesImmediately(updatedProduct);
+      await persistProductChangesImmediately(
+        updatedProduct,
+        `อัปโหลดและบันทึกถาวร ${finalUrls.length} รูปลง Cloud & Server สำเร็จใน ${totalTimeSec} วินาที!${sizeSavings}`
+      );
     } catch (err: any) {
       console.error('[Upload] Error:', err);
+      setSyncStatus('error');
+      setEditingProduct(currentProduct);
       showNotify(err?.message || 'เกิดข้อผิดพลาดในการอัปโหลดภาพ', 'error');
     } finally {
+      instantUrls.forEach((u) => {
+        try {
+          URL.revokeObjectURL(u);
+        } catch {
+          // ignore
+        }
+      });
       setIsUploading(false);
       setUploadProgress(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
-    }
-  };
-
-  // Helper to persist product changes immediately to Firestore & Server (for instant photo operations)
-  const persistProductChangesImmediately = async (productToSave: Product, successMsg?: string) => {
-    try {
-      try {
-        await updateProductInFirestore(productToSave);
-      } catch (fErr) {
-        console.warn('[Firebase] Immediate photo sync Firestore warning:', fErr);
-      }
-
-      const res = await fetch('/api/products/update', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(productToSave),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success) {
-          onRefreshProducts();
-          if (successMsg) showNotify(successMsg);
-          return;
-        }
-      }
-
-      onRefreshProducts();
-      if (successMsg) showNotify(successMsg);
-    } catch (err) {
-      console.error('Failed to auto-save product changes:', err);
-      onRefreshProducts();
     }
   };
 
@@ -535,16 +688,30 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const handleAddImageUrl = async () => {
     if (!newImageUrl.trim() || !editingProduct) return;
     const url = newImageUrl.trim();
+    const isSafeUrl =
+      url.startsWith('https://') ||
+      url.startsWith('http://') ||
+      url.startsWith('/') ||
+      url.startsWith('media://');
+    if (!isSafeUrl) {
+      showNotify('กรุณากรอกลิงก์รูปภาพที่ขึ้นต้นด้วย https://, http:// หรือ / เท่านั้น', 'error');
+      return;
+    }
+
     const updatedGallery = [...(editingProduct.galleryImages || []), url];
     const updatedProduct: Product = {
       ...editingProduct,
       image: editingProduct.image || url,
       galleryImages: updatedGallery,
+      updatedAt: new Date().toISOString(),
     };
     setEditingProduct(updatedProduct);
     setNewImageUrl('');
-    showNotify('เพิ่มรูปภาพเรียบร้อยแล้ว (บันทึกทันที)');
-    await persistProductChangesImmediately(updatedProduct);
+    try {
+      await persistProductChangesImmediately(updatedProduct, 'เพิ่มลิงก์รูปภาพและบันทึกถาวรเรียบร้อยแล้ว');
+    } catch (err: any) {
+      showNotify(err?.message || 'ไม่สามารถบันทึกภาพจาก URL ได้', 'error');
+    }
   };
 
   // Delete an image from gallery - deletes immediately and auto-saves to Cloud Firestore & Server
@@ -553,7 +720,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     const targetUrl = editingProduct.galleryImages[indexToDelete];
     const updatedGallery = editingProduct.galleryImages.filter((_, idx) => idx !== indexToDelete);
 
-    // If deleting the cover image, pick the first remaining or default
     let newCover = editingProduct.image;
     if (editingProduct.image === targetUrl) {
       newCover = updatedGallery.length > 0 ? updatedGallery[0] : '/images/hero.jpg';
@@ -563,14 +729,15 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       ...editingProduct,
       image: newCover,
       galleryImages: updatedGallery,
+      updatedAt: new Date().toISOString(),
     };
 
-    // 1. Instant local update for smooth UI
     setEditingProduct(updatedProduct);
-    showNotify('ลบรูปภาพเรียบร้อยแล้ว (บันทึกทันที)');
-
-    // 2. Persist immediately to Cloud Firestore and Server
-    await persistProductChangesImmediately(updatedProduct);
+    try {
+      await persistProductChangesImmediately(updatedProduct, 'ลบรูปภาพและบันทึกถาวรเรียบร้อยแล้ว');
+    } catch (err: any) {
+      showNotify(err?.message || 'เกิดข้อผิดพลาดในการบันทึกหลังลบรูป', 'error');
+    }
   };
 
   // Set image as main cover and save immediately
@@ -579,13 +746,17 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     const updatedProduct: Product = {
       ...editingProduct,
       image: imageUrl,
+      updatedAt: new Date().toISOString(),
     };
     setEditingProduct(updatedProduct);
-    showNotify('ตั้งเป็นภาพหน้าปกเรียบร้อยแล้ว (บันทึกทันที)');
-    await persistProductChangesImmediately(updatedProduct);
+    try {
+      await persistProductChangesImmediately(updatedProduct, 'ตั้งเป็นภาพหน้าปกและบันทึกถาวรเรียบร้อยแล้ว');
+    } catch (err: any) {
+      showNotify(err?.message || 'ไม่สามารถตั้งภาพหน้าปกได้', 'error');
+    }
   };
 
-  // Move image left in gallery order and save immediately
+  // Move image left/right in gallery order and save immediately
   const handleMoveImage = async (fromIndex: number, direction: 'left' | 'right') => {
     if (!editingProduct) return;
     const gallery = [...editingProduct.galleryImages];
@@ -599,10 +770,15 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     const updatedProduct: Product = {
       ...editingProduct,
       galleryImages: gallery,
+      updatedAt: new Date().toISOString(),
     };
 
     setEditingProduct(updatedProduct);
-    await persistProductChangesImmediately(updatedProduct);
+    try {
+      await persistProductChangesImmediately(updatedProduct, 'อัปเดตลำดับรูปภาพลงฐานข้อมูลแล้ว');
+    } catch (err: any) {
+      showNotify(err?.message || 'ไม่สามารถบันทึกลำดับรูปภาพได้', 'error');
+    }
   };
 
   // In-Box items management
@@ -627,31 +803,14 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const handleSaveProductChanges = async () => {
     if (!editingProduct) return;
     setIsSaving(true);
-
     try {
-      // Sync to Cloud Firestore
-      try {
-        await updateProductInFirestore(editingProduct);
-      } catch (fErr) {
-        console.warn('[Firebase] Firestore product update warning:', fErr);
-      }
-
-      const res = await fetch('/api/products/update', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editingProduct),
-      });
-
-      const data = await res.json();
-      if (data.success) {
-        showNotify(`บันทึกข้อมูลและรูปภาพของ "${editingProduct.name}" ลง Firebase & Server สำเร็จ!`);
-        onRefreshProducts();
-      } else {
-        showNotify(data.message || 'บันทึกไม่สำเร็จ', 'error');
-      }
-    } catch (err) {
+      await persistProductChangesImmediately(
+        editingProduct,
+        `บันทึกข้อมูลและรูปภาพของ "${editingProduct.name}" ลง Cloud Firestore & Server ถาวรแล้ว!`
+      );
+    } catch (err: any) {
       console.error(err);
-      showNotify('เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์', 'error');
+      showNotify(err?.message || 'เกิดข้อผิดพลาดในการบันทึกข้อมูล', 'error');
     } finally {
       setIsSaving(false);
     }
@@ -672,6 +831,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     setIsSaving(true);
     try {
       const edit = stockEdits[id];
+      const nowIso = new Date().toISOString();
       const currentProd = products.find((p) => p.id === id);
       if (currentProd) {
         try {
@@ -680,6 +840,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             stock: edit.stock,
             price: edit.price,
             originalPrice: edit.originalPrice,
+            updatedAt: nowIso,
           });
         } catch (fErr) {
           console.warn('[Firebase] Quick stock Firestore sync warning:', fErr);
@@ -694,6 +855,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           stock: edit.stock,
           price: edit.price,
           originalPrice: edit.originalPrice,
+          updatedAt: nowIso,
         }),
       });
       const data = await res.json();
@@ -982,35 +1144,61 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             }}
           >
             
-            {/* Product Selector Pills */}
-            <div>
-              <label className="block text-xs font-medium text-zinc-400 uppercase tracking-wider mb-2">
-                เลือกสินค้าที่ต้องการแก้ไข:
-              </label>
-              <div className="grid grid-cols-3 gap-2.5">
-                {products.map((p) => {
+            {/* Product Selector Pills with Search & Photo Count */}
+            <div className="space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <label className="text-xs font-medium text-zinc-400 uppercase tracking-wider">
+                  เลือกสินค้าที่ต้องการแก้ไข ({products.length} รายการ):
+                </label>
+                <div className="relative w-full sm:w-64">
+                  <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={productSearch}
+                    onChange={(e) => setProductSearch(e.target.value)}
+                    placeholder="ค้นหาชื่อด้วง..."
+                    className="w-full pl-8 pr-3 py-1.5 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-white placeholder:text-zinc-600 focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-60 overflow-y-auto pr-1">
+                {products
+                  .filter((p) => {
+                    const q = productSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      p.name.toLowerCase().includes(q) ||
+                      p.subname.toLowerCase().includes(q)
+                    );
+                  })
+                  .map((p) => {
                   const isSelected = p.id === (editingProduct?.id || activeProduct.id);
                   return (
                     <button
                       key={p.id}
+                      type="button"
                       onClick={() => handleSelectProduct(p.id)}
-                      className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
+                      className={`p-2.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
                         isSelected
                           ? 'bg-zinc-800/90 border-emerald-500 shadow-[0_0_15px_rgba(0,185,0,0.2)]'
                           : 'bg-zinc-900/50 border-zinc-800/80 hover:border-zinc-700'
                       }`}
                     >
-                      <img
+                      <SmartImage
                         src={p.image}
                         alt={p.name}
-                        referrerPolicy="no-referrer"
                         className="w-10 h-10 rounded-xl object-cover bg-zinc-950 flex-shrink-0"
                       />
                       <div className="min-w-0 flex-1">
                         <h4 className="text-white text-xs font-semibold truncate">{p.name}</h4>
-                        <span className="text-[#00B900] text-[11px] font-mono font-bold">
-                          ฿{p.price.toLocaleString()}
-                        </span>
+                        <div className="flex items-center justify-between gap-2 mt-0.5">
+                          <span className="text-[#00B900] text-[11px] font-mono font-bold">
+                            ฿{p.price.toLocaleString()}
+                          </span>
+                          <span className="text-[10px] text-zinc-400 font-mono">
+                            {p.galleryImages?.length || 0} รูป
+                          </span>
+                        </div>
                       </div>
                     </button>
                   );
@@ -1022,12 +1210,36 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             <div className="p-6 rounded-3xl bg-zinc-900/50 border border-zinc-800/90 space-y-6">
               <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 border-b border-zinc-800 pb-4">
                 <div>
-                  <h3 className="text-base font-serif text-white flex items-center gap-2">
-                    <ImageIcon className="w-5 h-5 text-emerald-400" />
-                    <span>ระบบจัดการรูปภาพระดับโปร (Media & Gallery Manager)</span>
-                  </h3>
-                  <p className="text-zinc-400 text-xs mt-0.5">
-                    มีภาพทั้งหมด <strong className="text-white">{(editingProduct || activeProduct).galleryImages?.length || 0} รูป</strong> • แนะนำ 8-10 รูปเพื่อแสดงผลในแกลเลอรี 10 มุมมองได้อย่างสมบูรณ์แบบ
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base font-serif text-white flex items-center gap-2">
+                      <ImageIcon className="w-5 h-5 text-emerald-400" />
+                      <span>ระบบจัดการรูปภาพระดับโปร (Cloud Media Manager)</span>
+                    </h3>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono border flex items-center gap-1.5 ${
+                        syncStatus === 'error'
+                          ? 'bg-red-500/15 text-red-300 border-red-500/30'
+                          : syncStatus === 'uploading' || syncStatus === 'saving'
+                          ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                          : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                      }`}
+                    >
+                      <Cloud className="w-3 h-3" />
+                      <span>
+                        {syncStatus === 'uploading'
+                          ? 'กำลังอัปโหลด...'
+                          : syncStatus === 'saving'
+                          ? 'กำลังซิงค์ถาวร...'
+                          : syncStatus === 'error'
+                          ? 'บันทึกไม่สำเร็จ ลองใหม่'
+                          : lastSavedTime
+                          ? `บันทึกถาวรแล้ว (${lastSavedTime})`
+                          : 'Cloud Firestore + Server Synced'}
+                      </span>
+                    </span>
+                  </div>
+                  <p className="text-zinc-400 text-xs mt-1">
+                    มีภาพทั้งหมด <strong className="text-white">{(editingProduct || activeProduct).galleryImages?.length || 0} รูป</strong> • บันทึกถาวรลง Google Cloud Firestore & Server แสดงผลทุกอุปกรณ์
                   </p>
                 </div>
 
@@ -1058,6 +1270,20 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     }}
                     onChange={(e) => handleFileUpload(e.target.files)}
                   />
+                  <input
+                    type="file"
+                    ref={replaceFileInputRef}
+                    accept="image/png,image/jpeg,image/webp,image/gif,image/*"
+                    className="hidden"
+                    onClick={(e) => {
+                      (e.target as HTMLInputElement).value = '';
+                    }}
+                    onChange={(e) => {
+                      if (e.target.files && e.target.files[0] && replaceIndexRef.current !== null) {
+                        handleReplaceImage(replaceIndexRef.current, e.target.files[0]);
+                      }
+                    }}
+                  />
                   <button
                     type="button"
                     onClick={() => coverFileInputRef.current?.click()}
@@ -1082,10 +1308,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               {/* Cover Image Spotlight Card */}
               <div className="p-4 rounded-2xl bg-zinc-950/80 border border-zinc-800 flex flex-col sm:flex-row items-center gap-5">
                 <div className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-xl overflow-hidden bg-zinc-900 border-2 border-emerald-500/60 shadow-[0_0_15px_rgba(0,185,0,0.15)] flex-shrink-0 group">
-                  <img
+                  <SmartImage
                     src={editingProduct.image}
                     alt={editingProduct.name}
-                    referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
                   />
                   <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
@@ -1108,7 +1333,11 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                     <h4 className="text-white text-sm font-semibold">รูปภาพหน้าปกหลักของสินค้านี้</h4>
                     <span className="text-[11px] text-zinc-500 font-mono truncate max-w-[220px]">
-                      {editingProduct.image.startsWith('data:') ? 'ภาพที่ประมวลผลแล้ว (Base64 HD)' : editingProduct.image}
+                      {editingProduct.image.startsWith('data:')
+                        ? 'ภาพที่ประมวลผลแล้ว (Base64 HD)'
+                        : editingProduct.image.startsWith('media://')
+                        ? 'บันทึกถาวรบน Cloud Media'
+                        : editingProduct.image}
                     </span>
                   </div>
                   <p className="text-xs text-zinc-400 leading-relaxed">
@@ -1238,10 +1467,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       >
                         {/* Image Preview */}
                         <div className="w-full aspect-square relative overflow-hidden bg-zinc-900">
-                          <img
+                          <SmartImage
                             src={imgUrl}
                             alt={`Photo ${idx + 1}`}
-                            referrerPolicy="no-referrer"
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                           />
 
@@ -1276,7 +1504,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                             type="button"
                             onClick={() => handleSetAsCover(imgUrl)}
                             disabled={isCover}
-                            className={`px-2 py-1 rounded text-[10px] font-medium transition-colors cursor-pointer ${
+                            className={`px-1.5 py-1 rounded text-[10px] font-medium transition-colors cursor-pointer ${
                               isCover
                                 ? 'text-emerald-400 cursor-default'
                                 : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
@@ -1286,8 +1514,20 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                             {isCover ? '✓ ปกหลัก' : 'ตั้งเป็นปก'}
                           </button>
 
-                          {/* Order shift buttons */}
+                          {/* Replace in-place + Order shift buttons */}
                           <div className="flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              disabled={isUploading}
+                              onClick={() => {
+                                replaceIndexRef.current = idx;
+                                replaceFileInputRef.current?.click();
+                              }}
+                              className="p-1 text-zinc-400 hover:text-emerald-400 hover:bg-zinc-800 rounded disabled:opacity-30 cursor-pointer"
+                              title="อัปโหลดรูปใหม่ทับตำแหน่งนี้"
+                            >
+                              <Camera className="w-3 h-3" />
+                            </button>
                             <button
                               type="button"
                               onClick={() => handleMoveImage(idx, 'left')}
@@ -1499,10 +1739,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   className="p-5 rounded-2xl bg-zinc-900/60 border border-zinc-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
                 >
                   <div className="flex items-center gap-4">
-                    <img
+                    <SmartImage
                       src={product.image}
                       alt={product.name}
-                      referrerPolicy="no-referrer"
                       className="w-14 h-14 rounded-xl object-cover bg-zinc-950 flex-shrink-0"
                     />
                     <div>
@@ -1924,10 +2163,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           onClick={() => setPreviewZoomImage(null)}
         >
           <div className="relative max-w-2xl max-h-[85vh]">
-            <img
+            <SmartImage
               src={previewZoomImage}
               alt="Zoom Preview"
-              referrerPolicy="no-referrer"
               className="max-w-full max-h-[85vh] object-contain rounded-2xl shadow-2xl"
             />
             <button

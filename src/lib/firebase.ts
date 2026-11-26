@@ -15,7 +15,7 @@ import {
   deleteDoc,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { Product, Order } from '../types';
+import { Product, Order, StoredMedia } from '../types';
 import { INITIAL_PRODUCTS } from '../data/products';
 
 // Initialize Firebase App
@@ -282,12 +282,14 @@ export function subscribeToProducts(
       });
 
       const items = Array.from(map.values());
-      const order = ['set-1', 'set-2', 'set-3'];
+      const order = INITIAL_PRODUCTS.map((p) => p.id);
       items.sort((a, b) => {
         const idxA = order.indexOf(a.id);
         const idxB = order.indexOf(b.id);
         if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-        return a.name.localeCompare(b.name);
+        if (idxA !== -1) return -1;
+        if (idxB !== -1) return 1;
+        return a.name.localeCompare(b.name, 'th');
       });
       onUpdate(items);
     },
@@ -298,14 +300,65 @@ export function subscribeToProducts(
   );
 }
 
-// Update a product document in Firestore
-export async function updateProductInFirestore(product: Product): Promise<void> {
+// Update a product document in Firestore (strips transient blob: URLs and stamps updatedAt)
+export async function updateProductInFirestore(product: Product): Promise<Product> {
   const path = `products/${product.id}`;
+  const cleanGallery = (product.galleryImages || []).filter(
+    (u) => typeof u === 'string' && u.length > 0 && !u.startsWith('blob:')
+  );
+  const cleanImage =
+    product.image && !product.image.startsWith('blob:')
+      ? product.image
+      : cleanGallery[0] || '/images/hero.jpg';
+
+  const payload: Product = sanitizeForFirestore({
+    ...product,
+    image: cleanImage,
+    galleryImages: cleanGallery,
+    updatedAt: product.updatedAt || new Date().toISOString(),
+  });
+
   try {
-    await setDoc(doc(db, 'products', product.id), sanitizeForFirestore(product), { merge: true });
+    await setDoc(doc(db, 'products', product.id), payload, { merge: true });
     console.log(`[Firebase] Product ${product.id} updated in Firestore`);
+    return payload;
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
+    return payload;
+  }
+}
+
+// ==========================================
+// Permanent Cloud Media Storage (/media/{mediaId})
+// ==========================================
+export async function saveMediaToFirestore(media: StoredMedia): Promise<void> {
+  const path = `media/${media.id}`;
+  try {
+    await setDoc(doc(db, 'media', media.id), sanitizeForFirestore(media));
+    console.log(`[Firebase] Media ${media.id} persisted to Cloud Firestore (${media.size} bytes)`);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function getMediaFromFirestore(mediaId: string): Promise<StoredMedia | null> {
+  const path = `media/${mediaId}`;
+  try {
+    const snap = await getDoc(doc(db, 'media', mediaId));
+    if (!snap.exists()) return null;
+    return snap.data() as StoredMedia;
+  } catch (err) {
+    console.warn(`[Firebase] Failed to load media ${mediaId}:`, err);
+    return null;
+  }
+}
+
+export async function deleteMediaFromFirestore(mediaId: string): Promise<void> {
+  const path = `media/${mediaId}`;
+  try {
+    await deleteDoc(doc(db, 'media', mediaId));
+  } catch (err) {
+    console.warn(`[Firebase] Media delete notice for ${mediaId}:`, err);
   }
 }
 

@@ -479,8 +479,15 @@ async function startServer() {
     );
   }
 
-  // Helper for saving an image buffer to disk asynchronously
-  async function saveBase64Image(image: string, name?: string): Promise<{ url: string; filename: string; size: number }> {
+  const RESOLVED_UPLOADS_DIR = path.resolve(UPLOADS_DIR);
+  const ALLOWED_IMAGE_EXTS = new Set(["jpg", "png", "webp", "gif"]);
+
+  // Helper for saving an image buffer to disk asynchronously with strict path confinement
+  async function saveBase64Image(
+    image: string,
+    name?: string,
+    mediaId?: string
+  ): Promise<{ url: string; filename: string; size: number; mediaId?: string }> {
     if (!image || typeof image !== "string") {
       throw new Error("กรุณาเลือกไฟล์ภาพ");
     }
@@ -490,6 +497,9 @@ async function startServer() {
       return { url: image, filename: "", size: 0 };
     }
 
+    const cleanMediaId =
+      typeof mediaId === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(mediaId) ? mediaId : undefined;
+
     if (image.startsWith("data:image/")) {
       const commaIndex = image.indexOf(",");
       if (commaIndex !== -1) {
@@ -498,37 +508,59 @@ async function startServer() {
         const rawExt = rawMime.split("/")[1] || "jpg";
         let cleanExt = rawExt.toLowerCase().replace(/[^a-z0-9]/g, "");
         if (cleanExt === "jpeg") cleanExt = "jpg";
-        if (!cleanExt) cleanExt = "jpg";
+        if (!ALLOWED_IMAGE_EXTS.has(cleanExt)) cleanExt = "jpg";
 
         const base64Data = image.substring(commaIndex + 1);
         const buffer = Buffer.from(base64Data, "base64");
         if (buffer.length === 0) {
           throw new Error("ไฟล์รูปภาพว่างเปล่า");
         }
+        if (buffer.length > 10 * 1024 * 1024) {
+          throw new Error("ไฟล์รูปภาพมีขนาดใหญ่เกิน 10MB");
+        }
 
-        const safeName = (name || "beetle").replace(/[^a-zA-Z0-9_-]/g, "_");
-        const filename = `${safeName}-${Date.now()}-${Math.floor(1000 + Math.random() * 90000)}.${cleanExt}`;
-        const filepath = path.join(UPLOADS_DIR, filename);
+        const safeName = (name || "beetle").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60);
+        const filename = cleanMediaId
+          ? `${cleanMediaId}.${cleanExt}`
+          : `${safeName}-${Date.now()}-${Math.floor(1000 + Math.random() * 90000)}.${cleanExt}`;
+        const filepath = path.resolve(RESOLVED_UPLOADS_DIR, filename);
+
+        if (!filepath.startsWith(RESOLVED_UPLOADS_DIR + path.sep)) {
+          throw new Error("Invalid file path");
+        }
 
         await fs.promises.writeFile(filepath, buffer);
         console.log(`[Upload] Image saved: ${filename} (${buffer.length} bytes)`);
 
+        const publicUrl = cleanMediaId
+          ? `/uploads/${filename}?mid=${cleanMediaId}`
+          : `/uploads/${filename}`;
+
         return {
-          url: `/uploads/${filename}`,
+          url: publicUrl,
           filename,
           size: buffer.length,
+          mediaId: cleanMediaId,
         };
       }
     }
 
     // Raw base64 fallback
     const buffer = Buffer.from(image, "base64");
-    if (buffer.length > 50) {
-      const safeName = (name || "beetle").replace(/[^a-zA-Z0-9_-]/g, "_");
-      const filename = `${safeName}-${Date.now()}-${Math.floor(1000 + Math.random() * 90000)}.jpg`;
-      const filepath = path.join(UPLOADS_DIR, filename);
+    if (buffer.length > 50 && buffer.length <= 10 * 1024 * 1024) {
+      const safeName = (name || "beetle").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60);
+      const filename = cleanMediaId
+        ? `${cleanMediaId}.jpg`
+        : `${safeName}-${Date.now()}-${Math.floor(1000 + Math.random() * 90000)}.jpg`;
+      const filepath = path.resolve(RESOLVED_UPLOADS_DIR, filename);
+      if (!filepath.startsWith(RESOLVED_UPLOADS_DIR + path.sep)) {
+        throw new Error("Invalid file path");
+      }
       await fs.promises.writeFile(filepath, buffer);
-      return { url: `/uploads/${filename}`, filename, size: buffer.length };
+      const publicUrl = cleanMediaId
+        ? `/uploads/${filename}?mid=${cleanMediaId}`
+        : `/uploads/${filename}`;
+      return { url: publicUrl, filename, size: buffer.length, mediaId: cleanMediaId };
     }
 
     throw new Error("รูปแบบข้อมูลรูปภาพไม่ถูกต้อง");
@@ -589,13 +621,14 @@ async function startServer() {
   // High-Speed Single Image Upload (Async non-blocking)
   app.post("/api/upload-image", async (req, res) => {
     try {
-      const { image, name } = req.body;
-      const result = await saveBase64Image(image, name);
+      const { image, name, mediaId } = req.body;
+      const result = await saveBase64Image(image, name, mediaId);
       return res.json({
         success: true,
         url: result.url,
         filename: result.filename,
         size: result.size,
+        mediaId: result.mediaId,
       });
     } catch (err: any) {
       console.error("Upload error:", err);
@@ -606,19 +639,23 @@ async function startServer() {
   // High-Speed Batch Image Upload (Parallel multi-file processing)
   app.post("/api/upload-images", async (req, res) => {
     try {
-      const { images } = req.body; // Array of { image: string, name?: string }
+      const { images } = req.body; // Array of { image: string, name?: string, mediaId?: string }
       if (!Array.isArray(images) || images.length === 0) {
         return res.status(400).json({ success: false, message: "ไม่มีรูปภาพที่ส่งมา" });
       }
 
       const results = await Promise.all(
-        images.map(async (item: { image: string; name?: string }, idx: number) => {
+        images.map(async (item: { image: string; name?: string; mediaId?: string }, idx: number) => {
           try {
-            return await saveBase64Image(item.image, item.name || `img-${idx}`);
+            return await saveBase64Image(item.image, item.name || `img-${idx}`, item.mediaId);
           } catch (err) {
             console.warn(`[BatchUpload] Item ${idx} failed:`, err);
-            // Fallback to client data URL if saving fails so data is not lost
-            return { url: item.image, filename: "", size: 0 };
+            return {
+              url: item.mediaId ? `media://${item.mediaId}` : item.image,
+              filename: "",
+              size: 0,
+              mediaId: item.mediaId,
+            };
           }
         })
       );
@@ -665,6 +702,7 @@ async function startServer() {
       galleryImages,
       specs,
       inBoxIncludes,
+      updatedAt,
     } = req.body;
 
     const index = products.findIndex((p) => p.id === id);
@@ -682,9 +720,9 @@ async function startServer() {
     if (description !== undefined) products[index].description = description;
     if (longDescription !== undefined) products[index].longDescription = longDescription;
     
-    // Auto-persist cover image to disk if sent as base64
-    if (image !== undefined) {
-      if (typeof image === "string" && image.startsWith("data:image/")) {
+    // Auto-persist cover image to disk if sent as base64 (skip transient blob: URLs)
+    if (image !== undefined && typeof image === "string" && !image.startsWith("blob:")) {
+      if (image.startsWith("data:image/")) {
         try {
           const saved = await saveBase64Image(image, `${id}-cover`);
           products[index].image = saved.url;
@@ -696,12 +734,13 @@ async function startServer() {
       }
     }
 
-    // Auto-persist gallery images to disk if sent as base64
+    // Auto-persist gallery images to disk if sent as base64 (strip transient blob: URLs)
     if (galleryImages !== undefined && Array.isArray(galleryImages)) {
       const persistedGallery: string[] = [];
       for (let i = 0; i < galleryImages.length; i++) {
         const gImg = galleryImages[i];
-        if (typeof gImg === "string" && gImg.startsWith("data:image/")) {
+        if (typeof gImg !== "string" || !gImg || gImg.startsWith("blob:")) continue;
+        if (gImg.startsWith("data:image/")) {
           try {
             const saved = await saveBase64Image(gImg, `${id}-gallery-${i}`);
             persistedGallery.push(saved.url);
@@ -719,6 +758,9 @@ async function startServer() {
     if (inBoxIncludes !== undefined && Array.isArray(inBoxIncludes)) {
       products[index].inBoxIncludes = inBoxIncludes;
     }
+
+    (products[index] as ProductData & { updatedAt?: string }).updatedAt =
+      typeof updatedAt === "string" && updatedAt ? updatedAt : new Date().toISOString();
 
     if (products[index].stock <= 2 && products[index].stock > 0) {
       products[index].remainingAlert = `Only ${products[index].stock} Left`;

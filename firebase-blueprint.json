@@ -17,9 +17,26 @@
         "description": { "type": "string", "maxLength": 2000 },
         "longDescription": { "type": "string", "maxLength": 5000 },
         "image": { "type": "string", "maxLength": 2000 },
-        "galleryImages": { "type": "array" }
+        "galleryImages": { "type": "array" },
+        "updatedAt": { "type": "string", "maxLength": 60 }
       },
       "required": ["id", "name", "price", "stock"]
+    },
+    "media": {
+      "title": "Media",
+      "description": "Uploaded beetle product photos stored persistently in Cloud Firestore",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "dataUrl": { "type": "string", "maxLength": 900000 },
+        "mimeType": { "type": "string", "maxLength": 50 },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "size": { "type": "number" },
+        "productId": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "maxLength": 60 }
+      },
+      "required": ["id", "dataUrl", "mimeType", "size", "createdAt"]
     },
     "order": {
       "title": "Order",
@@ -56,6 +73,10 @@
     "/products/{productId}": {
       "schema": "product",
       "description": "Catalog of live beetles and sets available for sale"
+    },
+    "/media/{mediaId}": {
+      "schema": "media",
+      "description": "Permanent uploaded product photos synchronized across devices"
     },
     "/orders/{orderId}": {
       "schema": "order",

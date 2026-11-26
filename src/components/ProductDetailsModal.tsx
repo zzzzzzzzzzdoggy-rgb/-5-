@@ -1,6 +1,7 @@
 import React from 'react';
 import { Product } from '../types';
-import { X, Check, ShieldCheck, Sparkles, ShoppingBag, Eye } from 'lucide-react';
+import { SmartImage } from './SmartImage';
+import { X, Check, Sparkles, ShoppingBag, Eye } from 'lucide-react';
 
 interface ProductDetailsModalProps {
   product: Product | null;
@@ -40,15 +41,10 @@ export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
         {/* Top Product Header */}
         <div className="flex flex-col sm:flex-row gap-6 mb-6">
           <div className="w-full sm:w-40 aspect-square rounded-2xl overflow-hidden bg-zinc-900 flex-shrink-0 relative">
-            <img
+            <SmartImage
               src={product.image}
               alt={product.name}
-              referrerPolicy="no-referrer"
-              onError={(e) => {
-                const target = e.currentTarget;
-                target.onerror = null;
-                target.src = '/images/hero.jpg';
-              }}
+              fallbackSrc="/images/hero.jpg"
               className="w-full h-full object-cover"
             />
             <button

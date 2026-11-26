@@ -1,6 +1,7 @@
 import React from 'react';
 import { Product } from '../types';
-import { Sparkles, Image as ImageIcon, Check, Eye, Package, ShieldCheck, Settings } from 'lucide-react';
+import { SmartImage } from './SmartImage';
+import { Sparkles, Image as ImageIcon, Eye, Package, Settings } from 'lucide-react';
 
 interface ProductCardProps {
   product: Product;
@@ -77,15 +78,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </span>
         </div>
 
-        <img
+        <SmartImage
           src={product.image}
           alt={product.name}
-          referrerPolicy="no-referrer"
-          onError={(e) => {
-            const target = e.currentTarget;
-            target.onerror = null;
-            target.src = '/images/hero.jpg';
-          }}
+          fallbackSrc="/images/hero.jpg"
           className="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-transform duration-700 group-hover:scale-105 relative z-10"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/25 to-transparent opacity-85 pointer-events-none z-20"></div>

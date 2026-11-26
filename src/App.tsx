@@ -26,8 +26,74 @@ import { Footer } from './components/Footer';
 import { FloatingSpeedDial } from './components/FloatingSpeedDial';
 import { Sparkles, CheckCircle, AlertCircle, RefreshCw, Search, X, SlidersHorizontal } from 'lucide-react';
 
+const PRODUCTS_CACHE_KEY = 'wonder_beetle_products_cache_v1';
+
+function sortProductsCatalog(items: Product[]): Product[] {
+  const order = INITIAL_PRODUCTS.map((p) => p.id);
+  return [...items].sort((a, b) => {
+    const idxA = order.indexOf(a.id);
+    const idxB = order.indexOf(b.id);
+    if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+    if (idxA !== -1) return -1;
+    if (idxB !== -1) return 1;
+    return a.name.localeCompare(b.name, 'th');
+  });
+}
+
+function mergeProductByTimestamp(cur: Product | undefined, incoming: Product): Product {
+  if (!cur) return incoming;
+  const curTs = cur.updatedAt ? Date.parse(cur.updatedAt) : 0;
+  const incTs = incoming.updatedAt ? Date.parse(incoming.updatedAt) : 0;
+
+  // Prefer incoming only if cur has no updatedAt or incoming is newer/equal
+  const useIncomingMedia = !curTs || (incTs > 0 && incTs >= curTs);
+
+  if (!useIncomingMedia) {
+    return {
+      ...incoming,
+      ...cur,
+      image: cur.image || incoming.image,
+      galleryImages: (cur.galleryImages && cur.galleryImages.length > 0) ? cur.galleryImages : incoming.galleryImages,
+      updatedAt: cur.updatedAt,
+    };
+  }
+
+  return {
+    ...cur,
+    ...incoming,
+    image: incoming.image || cur.image,
+    galleryImages: (incoming.galleryImages && incoming.galleryImages.length > 0)
+      ? incoming.galleryImages
+      : cur.galleryImages,
+    stock: incoming.stock !== undefined ? incoming.stock : cur.stock,
+    price: incoming.price ?? cur.price,
+    originalPrice: incoming.originalPrice ?? cur.originalPrice,
+    remainingAlert: incoming.remainingAlert ?? cur.remainingAlert,
+  };
+}
+
 export default function App() {
-  const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
+  const [products, setProducts] = useState<Product[]>(() => {
+    try {
+      const saved = localStorage.getItem(PRODUCTS_CACHE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Product[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const map = new Map<string, Product>();
+          INITIAL_PRODUCTS.forEach((p) => map.set(p.id, p));
+          parsed.forEach((cp) => {
+            if (cp?.id) {
+              map.set(cp.id, mergeProductByTimestamp(map.get(cp.id), cp));
+            }
+          });
+          return sortProductsCatalog(Array.from(map.values()));
+        }
+      }
+    } catch {
+      // ignore invalid cache
+    }
+    return INITIAL_PRODUCTS;
+  });
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
       const saved = localStorage.getItem('eupatorus_cart');
@@ -123,7 +189,21 @@ export default function App() {
           // Listen to real-time changes directly from Firestore
           unsubscribe = subscribeToProducts((liveProducts) => {
             if (liveProducts && liveProducts.length > 0) {
-              setProducts(liveProducts);
+              setProducts((prev) => {
+                const map = new Map<string, Product>();
+                INITIAL_PRODUCTS.forEach((p) => map.set(p.id, p));
+                prev.forEach((p) => map.set(p.id, p));
+                liveProducts.forEach((lp) => {
+                  map.set(lp.id, mergeProductByTimestamp(map.get(lp.id), lp));
+                });
+                const next = sortProductsCatalog(Array.from(map.values()));
+                try {
+                  localStorage.setItem(PRODUCTS_CACHE_KEY, JSON.stringify(next));
+                } catch {
+                  // ignore storage quota
+                }
+                return next;
+              });
             }
           });
         }
@@ -166,7 +246,7 @@ export default function App() {
     };
   }, []);
 
-  // Fetch real-time products & stock from Server fallback
+  // Fetch real-time products & stock from Server fallback (respecting updatedAt so Firestore isn't overwritten)
   const fetchServerProducts = useCallback(async () => {
     try {
       const res = await fetch('/api/products');
@@ -178,25 +258,15 @@ export default function App() {
           INITIAL_PRODUCTS.forEach((p) => map.set(p.id, p));
           prev.forEach((p) => map.set(p.id, p));
           data.products.forEach((sp: Product) => {
-            const cur = map.get(sp.id) || sp;
-            map.set(sp.id, {
-              ...cur,
-              ...sp,
-              image: sp.image || cur.image,
-              galleryImages: (sp.galleryImages && sp.galleryImages.length > 0) ? sp.galleryImages : cur.galleryImages,
-              stock: sp.stock !== undefined ? sp.stock : cur.stock,
-              price: sp.price ?? cur.price,
-              originalPrice: sp.originalPrice ?? cur.originalPrice,
-              remainingAlert: sp.remainingAlert ?? cur.remainingAlert,
-            });
+            map.set(sp.id, mergeProductByTimestamp(map.get(sp.id), sp));
           });
-          const order = ['set-1', 'set-2', 'set-3'];
-          return Array.from(map.values()).sort((a, b) => {
-            const idxA = order.indexOf(a.id);
-            const idxB = order.indexOf(b.id);
-            if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-            return a.name.localeCompare(b.name);
-          });
+          const next = sortProductsCatalog(Array.from(map.values()));
+          try {
+            localStorage.setItem(PRODUCTS_CACHE_KEY, JSON.stringify(next));
+          } catch {
+            // ignore storage quota
+          }
+          return next;
         });
       }
     } catch (err) {
@@ -604,14 +674,14 @@ export default function App() {
       />
 
       <GalleryModal
-        product={galleryProduct}
+        product={galleryProduct ? products.find((p) => p.id === galleryProduct.id) || galleryProduct : null}
         isOpen={galleryProduct !== null}
         onClose={() => setGalleryProduct(null)}
         onAddToCart={handleAddToCart}
       />
 
       <ProductDetailsModal
-        product={detailsProduct}
+        product={detailsProduct ? products.find((p) => p.id === detailsProduct.id) || detailsProduct : null}
         isOpen={detailsProduct !== null}
         onClose={() => setDetailsProduct(null)}
         onAddToCart={handleAddToCart}

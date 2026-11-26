@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Product } from '../types';
-import { X, ChevronLeft, ChevronRight, ShoppingBag, Eye, ShieldCheck, Sparkles } from 'lucide-react';
+import { SmartImage } from './SmartImage';
+import { X, ChevronLeft, ChevronRight, ShoppingBag } from 'lucide-react';
 
 interface GalleryModalProps {
   product: Product | null;
@@ -111,16 +112,11 @@ export const GalleryModal: React.FC<GalleryModalProps> = ({
 
       {/* Main Image Stage */}
       <div className="flex-1 relative flex items-center justify-center p-4 sm:p-8 overflow-hidden group/stage">
-        <img
+        <SmartImage
           id="gallery-main-img"
           src={currentImage}
           alt={`${product.name} angle ${safeActiveIndex + 1}`}
-          referrerPolicy="no-referrer"
-          onError={(e) => {
-            const target = e.currentTarget;
-            target.onerror = null;
-            target.src = '/images/hero.jpg';
-          }}
+          fallbackSrc="/images/hero.jpg"
           className="max-w-full max-h-[68vh] object-contain rounded-xl shadow-2xl transition-opacity duration-300"
         />
 
@@ -162,15 +158,10 @@ export const GalleryModal: React.FC<GalleryModalProps> = ({
                     : 'border-transparent opacity-40 hover:opacity-90 hover:scale-95'
                 }`}
               >
-                <img
+                <SmartImage
                   src={img}
                   alt={`Thumbnail ${idx + 1}`}
-                  referrerPolicy="no-referrer"
-                  onError={(e) => {
-                    const target = e.currentTarget;
-                    target.onerror = null;
-                    target.src = '/images/hero.jpg';
-                  }}
+                  fallbackSrc="/images/hero.jpg"
                   className="w-full h-full object-cover bg-zinc-900"
                 />
                 <div className="absolute bottom-0 right-0 bg-black/70 px-1.5 py-0.5 text-[9px] text-white font-mono backdrop-blur-sm rounded-tl-md">

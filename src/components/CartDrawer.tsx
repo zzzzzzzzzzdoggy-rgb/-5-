@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { CartItem, ContactInfo, Coupon } from '../types';
+import { SmartImage } from './SmartImage';
 import { X, Trash2, Plus, Minus, Tag, ArrowRight, ShieldCheck } from 'lucide-react';
 import { COUPONS, CONTACT_INFO } from '../data/products';
 
@@ -129,10 +130,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   key={item.product.id}
                   className="flex items-center gap-4 bg-zinc-900/60 p-3.5 rounded-2xl border border-zinc-800/80 hover:border-zinc-700 transition-colors"
                 >
-                  <img
+                  <SmartImage
                     src={item.product.image}
                     alt={item.product.name}
-                    referrerPolicy="no-referrer"
+                    fallbackSrc="/images/hero.jpg"
                     className="w-16 h-16 object-cover rounded-xl bg-zinc-950 flex-shrink-0"
                   />
                   <div className="flex-1 min-w-0">

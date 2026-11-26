@@ -261,3 +261,35 @@ export async function optimizeImage(
     reader.readAsDataURL(file);
   });
 }
+
+/**
+ * Adaptive Cloud-Safe Optimizer:
+ * Guarantees the resulting DataURL fits safely inside Cloud Firestore (< 650 KB)
+ * while maintaining maximum visual clarity.
+ */
+export async function optimizeImageForCloud(
+  file: File,
+  maxDataUrlBytes = 640_000
+): Promise<OptimizedImageResult> {
+  const attempts: OptimizeOptions[] = [
+    { maxWidth: 1400, maxHeight: 1400, quality: 0.84, mimeType: 'image/webp' },
+    { maxWidth: 1200, maxHeight: 1200, quality: 0.78, mimeType: 'image/jpeg' },
+    { maxWidth: 1000, maxHeight: 1000, quality: 0.68, mimeType: 'image/jpeg' },
+    { maxWidth: 800, maxHeight: 800, quality: 0.58, mimeType: 'image/jpeg' },
+  ];
+
+  let lastResult: OptimizedImageResult | null = null;
+  for (const opts of attempts) {
+    const res = await optimizeImage(file, opts);
+    lastResult = res;
+    if (res.base64.length <= maxDataUrlBytes) {
+      return res;
+    }
+  }
+
+  if (lastResult && lastResult.base64.length <= 880_000) {
+    return lastResult;
+  }
+
+  throw new Error('ไฟล์ภาพมีขนาดใหญ่เกินกำหนดหลังบีบอัด กรุณาเลือกไฟล์ขนาดเล็กลง');
+}

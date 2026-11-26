@@ -39,6 +39,18 @@ export interface Product {
   galleryImages: string[];
   specs: ProductSpecs;
   inBoxIncludes: string[];
+  updatedAt?: string;
+}
+
+export interface StoredMedia {
+  id: string;
+  dataUrl: string;
+  mimeType: string;
+  width: number;
+  height: number;
+  size: number;
+  productId?: string;
+  createdAt: string;
 }
 
 export interface CartItem {
