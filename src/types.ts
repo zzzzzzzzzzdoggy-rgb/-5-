@@ -22,6 +22,12 @@ export type BeetleCategory =
   | 'female'
   | 'accessory';
 
+export type AvailabilityStatus =
+  | 'in_stock'
+  | 'low_stock'
+  | 'out_of_stock'
+  | 'coming_soon';
+
 export interface Product {
   id: string;
   name: string;
@@ -30,6 +36,8 @@ export interface Product {
   price: number;
   originalPrice: number;
   stock: number;
+  availabilityStatus?: AvailabilityStatus;
+  expectedArrival?: string;
   remainingAlert?: string;
   badge?: string;
   isBestSeller?: boolean;

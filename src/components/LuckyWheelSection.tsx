@@ -215,7 +215,7 @@ export const LuckyWheelSection: React.FC = () => {
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-12">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-amber-500/20 to-emerald-500/20 border border-amber-500/40 text-amber-400 text-xs font-semibold uppercase tracking-wider mb-4 shadow-sm">
-            <Flame className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+            <Flame className="w-3.5 h-3.5 text-amber-400" />
             <span>มินิเกมเสี่ยงโชค • LUCKY BEETLE WHEEL</span>
           </div>
 
@@ -284,7 +284,7 @@ export const LuckyWheelSection: React.FC = () => {
                 } ${isSpinning ? 'opacity-60 cursor-not-allowed' : ''}`}
               >
                 {isSelected && (
-                  <div className="absolute top-3 right-3 w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+                  <div className="absolute top-3 right-3 w-2 h-2 rounded-full bg-amber-400" />
                 )}
 
                 <div className="flex items-center justify-between gap-2 mb-1">
@@ -464,8 +464,8 @@ export const LuckyWheelSection: React.FC = () => {
               </h4>
             </div>
             <span className="text-[11px] text-emerald-400 flex items-center gap-1.5 font-mono">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              <span>Live Updates</span>
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Recent Updates</span>
             </span>
           </div>
 

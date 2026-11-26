@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Product, Order, ContactInfo } from '../types';
+import { Product, Order, ContactInfo, AvailabilityStatus } from '../types';
 import { CONTACT_INFO } from '../data/products';
 import { optimizeImageForCloud, formatFileSize } from '../utils/imageOptimizer';
 import {
@@ -89,7 +89,18 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const [previewZoomImage, setPreviewZoomImage] = useState<string | null>(null);
 
   // Quick stock edits
-  const [stockEdits, setStockEdits] = useState<Record<string, { stock: number; price: number; originalPrice: number }>>({});
+  const [stockEdits, setStockEdits] = useState<
+    Record<
+      string,
+      {
+        stock: number;
+        price: number;
+        originalPrice: number;
+        availabilityStatus?: AvailabilityStatus;
+        expectedArrival?: string;
+      }
+    >
+  >({});
 
   // Orders
   const [orders, setOrders] = useState<Order[]>([]);
@@ -146,12 +157,23 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     // Initialize stock edits
     setStockEdits((prev) => {
       if (Object.keys(prev).length > 0 && !isFirstOpen) return prev;
-      const initialStock: Record<string, { stock: number; price: number; originalPrice: number }> = {};
+      const initialStock: Record<
+        string,
+        {
+          stock: number;
+          price: number;
+          originalPrice: number;
+          availabilityStatus?: AvailabilityStatus;
+          expectedArrival?: string;
+        }
+      > = {};
       products.forEach((p) => {
         initialStock[p.id] = {
           stock: p.stock,
           price: p.price,
           originalPrice: p.originalPrice,
+          availabilityStatus: p.availabilityStatus,
+          expectedArrival: p.expectedArrival || '',
         };
       });
       return initialStock;
@@ -348,10 +370,15 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     }
 
     try {
+      const serverPayload = {
+        ...normalizedProduct,
+        availabilityStatus: normalizedProduct.availabilityStatus ?? null,
+        expectedArrival: normalizedProduct.expectedArrival?.trim() || null,
+      };
       const res = await fetch('/api/products/update', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(normalizedProduct),
+        body: JSON.stringify(serverPayload),
       });
       if (res.ok) {
         const data = await res.json();
@@ -827,12 +854,35 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     }));
   };
 
+  const handleQuickStatusChange = (id: string, statusValue: string) => {
+    const parsed = statusValue === 'auto' ? undefined : (statusValue as AvailabilityStatus);
+    setStockEdits((prev) => ({
+      ...prev,
+      [id]: {
+        ...prev[id],
+        availabilityStatus: parsed,
+      },
+    }));
+  };
+
+  const handleQuickArrivalChange = (id: string, value: string) => {
+    setStockEdits((prev) => ({
+      ...prev,
+      [id]: {
+        ...prev[id],
+        expectedArrival: value,
+      },
+    }));
+  };
+
   const handleSaveQuickStock = async (id: string) => {
     setIsSaving(true);
     try {
       const edit = stockEdits[id];
       const nowIso = new Date().toISOString();
       const currentProd = products.find((p) => p.id === id);
+      const cleanArrival = edit.expectedArrival?.trim() || undefined;
+
       if (currentProd) {
         try {
           await updateProductInFirestore({
@@ -840,6 +890,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             stock: edit.stock,
             price: edit.price,
             originalPrice: edit.originalPrice,
+            availabilityStatus: edit.availabilityStatus,
+            expectedArrival: cleanArrival,
             updatedAt: nowIso,
           });
         } catch (fErr) {
@@ -855,12 +907,14 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           stock: edit.stock,
           price: edit.price,
           originalPrice: edit.originalPrice,
+          availabilityStatus: edit.availabilityStatus ?? null,
+          expectedArrival: cleanArrival ?? null,
           updatedAt: nowIso,
         }),
       });
       const data = await res.json();
       if (data.success) {
-        showNotify('อัปเดตสต็อกลง Firebase & ฐานข้อมูลเรียลไทม์สำเร็จ');
+        showNotify('อัปเดตสต็อกและสถานะสินค้าลง Firebase & ฐานข้อมูลเรียลไทม์สำเร็จ');
         onRefreshProducts();
       }
     } catch (err) {
@@ -1636,6 +1690,41 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     className="w-full px-3.5 py-2.5 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-amber-300 focus:border-emerald-500"
                   />
                 </div>
+
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">สถานะการแสดงผลหน้าร้าน</label>
+                  <select
+                    value={editingProduct.availabilityStatus || 'auto'}
+                    onChange={(e) =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        availabilityStatus:
+                          e.target.value === 'auto'
+                            ? undefined
+                            : (e.target.value as AvailabilityStatus),
+                      })
+                    }
+                    className="w-full px-3.5 py-2.5 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-white focus:border-emerald-500"
+                  >
+                    <option value="auto">อัตโนมัติ (คำนวณตามจำนวนสต็อก)</option>
+                    <option value="in_stock">พร้อมส่ง (In Stock)</option>
+                    <option value="low_stock">ใกล้หมด (Low Stock)</option>
+                    <option value="coming_soon">เร็วๆ นี้ (Coming Soon · จองคิว)</option>
+                    <option value="out_of_stock">หมดชั่วคราว (Out of Stock · จองคิว)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">หมายเหตุรอบเข้า / คิวจอง (ถ้ามี)</label>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    placeholder="เช่น เข้ากลางเดือนหน้า · เปิดจองคิว"
+                    value={editingProduct.expectedArrival || ''}
+                    onChange={(e) => setEditingProduct({ ...editingProduct, expectedArrival: e.target.value })}
+                    className="w-full px-3.5 py-2.5 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-sky-300 focus:border-emerald-500"
+                  />
+                </div>
               </div>
 
               <div>
@@ -1731,12 +1820,14 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 stock: product.stock,
                 price: product.price,
                 originalPrice: product.originalPrice,
+                availabilityStatus: product.availabilityStatus,
+                expectedArrival: product.expectedArrival || '',
               };
 
               return (
                 <div
                   key={product.id}
-                  className="p-5 rounded-2xl bg-zinc-900/60 border border-zinc-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+                  className="p-5 rounded-2xl bg-zinc-900/60 border border-zinc-800 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4"
                 >
                   <div className="flex items-center gap-4">
                     <SmartImage
@@ -1747,38 +1838,75 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     <div>
                       <h4 className="text-white font-medium text-sm">{product.name}</h4>
                       <p className="text-zinc-500 text-xs">{product.subname}</p>
-                      <div className="flex items-center gap-2 mt-1">
+                      <div className="flex flex-wrap items-center gap-2 mt-1">
                         <span
                           className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${
-                            edit.stock <= 2
-                              ? 'bg-red-500/20 text-red-400'
+                            edit.availabilityStatus === 'coming_soon'
+                              ? 'bg-sky-500/20 text-sky-300'
+                              : edit.availabilityStatus === 'out_of_stock' || edit.stock <= 0
+                              ? 'bg-zinc-800 text-zinc-300'
+                              : edit.stock <= 2 || edit.availabilityStatus === 'low_stock'
+                              ? 'bg-amber-500/20 text-amber-300'
                               : 'bg-emerald-500/20 text-emerald-400'
                           }`}
                         >
-                          สต็อกปัจจุบัน: {edit.stock} ตัว
+                          {edit.availabilityStatus === 'coming_soon'
+                            ? 'เร็วๆ นี้'
+                            : edit.availabilityStatus === 'out_of_stock'
+                            ? 'หมดชั่วคราว'
+                            : `สต็อก: ${edit.stock} ตัว`}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+                  <div className="flex flex-wrap items-end gap-3 w-full lg:w-auto">
+                    {/* Status Selector */}
+                    <div>
+                      <label className="block text-[10px] text-zinc-400 mb-1">สถานะ</label>
+                      <select
+                        value={edit.availabilityStatus || 'auto'}
+                        onChange={(e) => handleQuickStatusChange(product.id, e.target.value)}
+                        className="px-2.5 py-1.5 bg-zinc-950 border border-zinc-800 rounded-lg text-xs text-white"
+                      >
+                        <option value="auto">อัตโนมัติ</option>
+                        <option value="in_stock">พร้อมส่ง</option>
+                        <option value="low_stock">ใกล้หมด</option>
+                        <option value="coming_soon">เร็วๆ นี้</option>
+                        <option value="out_of_stock">หมดชั่วคราว</option>
+                      </select>
+                    </div>
+
+                    {/* Expected Arrival Note */}
+                    <div>
+                      <label className="block text-[10px] text-zinc-400 mb-1">กำหนดเข้า / จอง</label>
+                      <input
+                        type="text"
+                        maxLength={120}
+                        placeholder="เช่น เข้าสัปดาห์หน้า"
+                        value={edit.expectedArrival || ''}
+                        onChange={(e) => handleQuickArrivalChange(product.id, e.target.value)}
+                        className="w-36 px-2.5 py-1.5 bg-zinc-950 border border-zinc-800 rounded-lg text-xs text-sky-300"
+                      />
+                    </div>
+
                     {/* Stock Input */}
                     <div>
-                      <label className="block text-[10px] text-zinc-400 mb-1">จำนวนสต็อก</label>
+                      <label className="block text-[10px] text-zinc-400 mb-1">จำนวน</label>
                       <input
                         type="number"
                         min="0"
                         value={edit.stock}
                         onChange={(e) =>
-                          handleQuickStockChange(product.id, 'stock', parseInt(e.target.value) || 0)
+                          handleQuickStockChange(product.id, 'stock', parseInt(e.target.value, 10) || 0)
                         }
-                        className="w-20 px-2.5 py-1.5 bg-zinc-950 border border-zinc-800 rounded-lg text-xs text-white text-center font-mono"
+                        className="w-16 px-2 py-1.5 bg-zinc-950 border border-zinc-800 rounded-lg text-xs text-white text-center font-mono"
                       />
                     </div>
 
                     {/* Price Input */}
                     <div>
-                      <label className="block text-[10px] text-zinc-400 mb-1">ราคาขาย (฿)</label>
+                      <label className="block text-[10px] text-zinc-400 mb-1">ราคา (฿)</label>
                       <input
                         type="number"
                         min="0"
@@ -1786,15 +1914,16 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         onChange={(e) =>
                           handleQuickStockChange(product.id, 'price', parseFloat(e.target.value) || 0)
                         }
-                        className="w-24 px-2.5 py-1.5 bg-zinc-950 border border-zinc-800 rounded-lg text-xs text-[#00B900] font-bold text-center font-mono"
+                        className="w-20 px-2 py-1.5 bg-zinc-950 border border-zinc-800 rounded-lg text-xs text-[#00B900] font-bold text-center font-mono"
                       />
                     </div>
 
                     {/* Save Button */}
                     <button
+                      type="button"
                       onClick={() => handleSaveQuickStock(product.id)}
                       disabled={isSaving}
-                      className="mt-4 md:mt-0 px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      className="px-4 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       <Save className="w-3.5 h-3.5" />
                       <span>บันทึก</span>

@@ -12,6 +12,8 @@
         "price": { "type": "number" },
         "originalPrice": { "type": "number" },
         "stock": { "type": "number" },
+        "availabilityStatus": { "type": "string", "maxLength": 30 },
+        "expectedArrival": { "type": "string", "maxLength": 120 },
         "badge": { "type": "string", "maxLength": 100 },
         "isBestSeller": { "type": "boolean" },
         "description": { "type": "string", "maxLength": 2000 },

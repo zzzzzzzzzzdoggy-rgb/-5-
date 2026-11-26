@@ -13,6 +13,7 @@ import {
   query,
   orderBy,
   deleteDoc,
+  deleteField,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { Product, Order, StoredMedia } from '../types';
@@ -311,15 +312,34 @@ export async function updateProductInFirestore(product: Product): Promise<Produc
       ? product.image
       : cleanGallery[0] || '/images/hero.jpg';
 
+  const cleanExpectedArrival = product.expectedArrival?.trim();
   const payload: Product = sanitizeForFirestore({
     ...product,
     image: cleanImage,
     galleryImages: cleanGallery,
     updatedAt: product.updatedAt || new Date().toISOString(),
   });
+  if (!product.availabilityStatus) {
+    delete payload.availabilityStatus;
+  }
+  if (!cleanExpectedArrival) {
+    delete payload.expectedArrival;
+  } else {
+    payload.expectedArrival = cleanExpectedArrival;
+  }
+
+  const firestoreWriteDoc: Record<string, unknown> = {
+    ...payload,
+    ...(product.availabilityStatus
+      ? { availabilityStatus: product.availabilityStatus }
+      : { availabilityStatus: deleteField() }),
+    ...(cleanExpectedArrival
+      ? { expectedArrival: cleanExpectedArrival }
+      : { expectedArrival: deleteField() }),
+  };
 
   try {
-    await setDoc(doc(db, 'products', product.id), payload, { merge: true });
+    await setDoc(doc(db, 'products', product.id), firestoreWriteDoc, { merge: true });
     console.log(`[Firebase] Product ${product.id} updated in Firestore`);
     return payload;
   } catch (err) {

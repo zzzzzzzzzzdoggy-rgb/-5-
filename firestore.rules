@@ -23,7 +23,9 @@ service cloud.firestore {
       return data.id is string && data.id.size() <= 100 &&
              data.name is string && data.name.size() <= 200 &&
              data.price is number && data.price >= 0 &&
-             data.stock is number && data.stock >= 0;
+             data.stock is number && data.stock >= 0 &&
+             (!('availabilityStatus' in data) || (data.availabilityStatus is string && data.availabilityStatus in ['in_stock', 'low_stock', 'out_of_stock', 'coming_soon'])) &&
+             (!('expectedArrival' in data) || (data.expectedArrival is string && data.expectedArrival.size() <= 120));
     }
 
     function isValidMedia(data) {

@@ -11,6 +11,8 @@ interface ProductData {
   price: number;
   originalPrice: number;
   stock: number;
+  availabilityStatus?: 'in_stock' | 'low_stock' | 'out_of_stock' | 'coming_soon';
+  expectedArrival?: string;
   remainingAlert?: string;
   badge?: string;
   isBestSeller?: boolean;
@@ -703,6 +705,8 @@ async function startServer() {
       specs,
       inBoxIncludes,
       updatedAt,
+      availabilityStatus,
+      expectedArrival,
     } = req.body;
 
     const index = products.findIndex((p) => p.id === id);
@@ -719,6 +723,16 @@ async function startServer() {
     if (isBestSeller !== undefined) products[index].isBestSeller = Boolean(isBestSeller);
     if (description !== undefined) products[index].description = description;
     if (longDescription !== undefined) products[index].longDescription = longDescription;
+    if (availabilityStatus !== undefined) {
+      if (availabilityStatus === '' || availabilityStatus === null) {
+        delete products[index].availabilityStatus;
+      } else if (['in_stock', 'low_stock', 'out_of_stock', 'coming_soon'].includes(availabilityStatus)) {
+        products[index].availabilityStatus = availabilityStatus;
+      }
+    }
+    if (expectedArrival !== undefined) {
+      products[index].expectedArrival = typeof expectedArrival === 'string' ? expectedArrival.slice(0, 120) : undefined;
+    }
     
     // Auto-persist cover image to disk if sent as base64 (skip transient blob: URLs)
     if (image !== undefined && typeof image === "string" && !image.startsWith("blob:")) {
@@ -762,10 +776,12 @@ async function startServer() {
     (products[index] as ProductData & { updatedAt?: string }).updatedAt =
       typeof updatedAt === "string" && updatedAt ? updatedAt : new Date().toISOString();
 
-    if (products[index].stock <= 2 && products[index].stock > 0) {
-      products[index].remainingAlert = `Only ${products[index].stock} Left`;
-    } else if (products[index].stock === 0) {
+    if (products[index].availabilityStatus === 'coming_soon') {
+      products[index].remainingAlert = products[index].expectedArrival || 'เร็วๆ นี้ · เปิดจองคิว';
+    } else if (products[index].availabilityStatus === 'out_of_stock' || products[index].stock === 0) {
       products[index].remainingAlert = 'สินค้าหมดชั่วคราว';
+    } else if (products[index].stock <= 2 && products[index].stock > 0) {
+      products[index].remainingAlert = `Only ${products[index].stock} Left`;
     } else {
       products[index].remainingAlert = undefined;
     }
